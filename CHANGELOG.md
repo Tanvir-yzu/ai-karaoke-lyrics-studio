@@ -1,5 +1,9 @@
 # Change log
 
+## 0.3.3 development
+
+- Wrap long lyrics with their Pinyin and timed highlights in the preview and export. Balance translation and in-video subtitle lines, and show complete lyrics in the project list.
+
 ## 0.3.2 development
 
 - Added an app-local CUDA PyTorch installation for WhisperX and Demucs. CPU jobs retain their existing packages.

@@ -382,6 +382,7 @@ nav svg.lucide {
   flex-direction: column;
 }
 .lyric {
+  flex-shrink: 0;
   padding: 0.8rem 0.6rem;
   border: 1px solid transparent;
   border-bottom-color: var(--stroke);
@@ -407,9 +408,9 @@ nav svg.lucide {
 .lyric button.grow {
   text-align: left;
   min-width: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
   font-size: 1.07rem;
 }
 .lyric small {

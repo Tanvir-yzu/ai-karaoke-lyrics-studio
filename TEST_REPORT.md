@@ -1,5 +1,10 @@
 # Verification report · Windows 11 x64 · 2026-12-27
 
+## 0.3.3 caption layout
+
+- Compared a frame from each of 16 Mandarin lines with Bengali translations at 471 x 837 and 1080 x 1920 using the shared Canvas renderer in Chrome. Text fragments and coordinates agreed within 0.02 project pixels. Across both sizes 9,358 text draws stayed within the horizontal margin tolerance and canvas height.
+- 19 frontend tests passed, including four wrapping tests. The encoded synchronization check passed on all 60 frames. The installer upgrade was not exercised.
+
 ## 0.3.2 CUDA alignment
 
 - Verified cached Windows CPython 3.12 CUDA wheels against the SHA-256 hashes in the official PyTorch index. Installed into a separate per-user directory. The in-app network installation path and installer upgrade have not been tested.
