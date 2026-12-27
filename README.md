@@ -1,6 +1,6 @@
 # AI Karaoke Lyrics Studio
 
-Version 0.2.0 development build. A Windows 11 desktop editor for synchronized multilingual videos. This is a development build. See [verification](TEST_REPORT.md) and [remaining work](IMPLEMENTATION_STATUS.md) before using it for production.
+Version 0.3.0 development build. A Windows 11 desktop editor for synchronized multilingual videos. This is a development build. See [verification](TEST_REPORT.md) and [remaining work](IMPLEMENTATION_STATUS.md) before using it for production.
 
 ![Frame from the speech demo](samples/frame.png)
 

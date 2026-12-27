@@ -1,6 +1,6 @@
-# Master specification audit · 0.2.0 development
+# Master specification audit · 0.3.0 development
 
-Baseline 503366f was inspected and tagged before modification. MASTER_PROMPT.md preserves the supplied original brief. The table maps its numbered sections to evidence or remaining work. Verified refers to the named scope on this Windows PC. A row can contain several requirements at different stages.
+The 0.3 audit began with clean checkpoint 077c2df. No AGENTS.md was present. Baseline 503366f remains tagged. MASTER_PROMPT.md preserves the supplied original brief. The current audit includes the 0.3 code, staged runtime and tests. The table maps its numbered sections to evidence or remaining work. Verified refers to the named scope on this Windows PC. A row can contain several requirements at different stages.
 
 | Section | Classification | Evidence and limits |
 |---|---|---|
@@ -17,20 +17,20 @@ Baseline 503366f was inspected and tagged before modification. MASTER_PROMPT.md 
 | 13 Timing model | Partially implemented | model.ts and worker.py use microseconds, IDs, confidence, provenance and locks. Complete edit lineage and word consistency after arbitrary edits pending. |
 | 14 Karaoke | Implemented and verified | paint.ts and tests/sync.mjs verified character and Pinyin boundaries with repeats, sustain and silence. All effect permutations still need comparison. |
 | 15 Pinyin | Partially implemented | Phrase, grapheme and locking tests. Pronunciation populated on full song. Polyphone and contextual accuracy need independent review. |
-| 16 Provider integrations | Implemented but externally blocked | DeepSeek, Gemini, OpenAI and compatible chat adapters. Discovery found no built-in keys. No compatible endpoint or approval for content calls. |
+| 16 Provider integrations | Partially implemented | DeepSeek, Gemini, OpenAI and compatible chat adapters. DeepSeek discovery and two authorized Bengali and English checks passed. OpenAI, Gemini and compatible account tests remain blocked. No further content calls are authorized. |
 | 17–19 Languages, fallback and API management | Partially implemented | Inspector.tsx, cloud.rs and main.tsx implement selection, structure checks, cache and consent. Live multilingual output, model availability and failover unverified. |
 | 20 Credentials | Implemented and verified | Temporary Windows credential lifecycle and namespace checks passed. See SECURITY.md for residual risks. |
 | 21–22 Cost and reliability | Partially implemented | Usage.tsx, billing.rs and network.rs. Known-cost limits, history and safe discovery retries. Unknown charges and provider-specific live fault behavior remain. |
 | 23 Model manager | Partially implemented | Imported copies, checksums, default selection, revision display, file progress and device choices. Full shared-cache lifecycle, registry and interrupted transfer tests pending. |
 | 24 AI acceleration | Partially implemented | CPU INT8 and NVIDIA CUDA FP16 verified. GPU OOM retry, PyTorch GPU and other acceleration unverified. |
 | 25 Sidecar | Partially implemented | Isolated JSON protocol, lazy imports, cancellation and worker exit. Model reuse and process-tree guarantees outstanding. |
-| 26–27 Lyrics and timing editor | Partially implemented | Editor.tsx, timing.ts. Text, waveform, drag, taps, word and glyph edits, offsets, line loop, speed, stepping, re-estimation and locks. Full interactive regression and arbitrary subregions pending. |
+| 26–27 Lyrics and timing editor | Partially implemented | Editor.tsx, timing.ts. Text, waveform, drag, taps, word and glyph edits, offsets, line loop, speed, stepping, re-estimation and locks. Selected character ranges, explicit shifts and lock-aware adjacent edits added. Extended interactive coverage and independent reference labels remain open. |
 | 28–29 Templates and fonts | Partially implemented | Ten style presets, saved styles, import and export, gradient, text effects and positioned layers. Mandarin, Bengali and English spot checked. RTL and all preset ratios pending. |
-| 30 Timeline | Partially implemented | Timeline.tsx, Layers.tsx and mix.rs. Main clock and lyric edits plus one clip per extra lane. Independent Pinyin and translation lanes, multi-clip tracks and full main video editing are not implemented. |
+| 30 Timeline | Partially implemented | Timeline.tsx, Layers.tsx and mix.rs. Independent main, Hanzi, Pinyin and bilingual layer clocks, shared split lanes, source trims, shortcuts and group controls implemented. Native UI test covers channel creation, split, lock, undo, redo and persistence. Cross-lane dragging, dynamic filmstrips, full lane routing and a variable master duration remain open. |
 | 31–32 Preview and export | Partially implemented | Native play, pause, seek, resume at half speed and real 1080 × 1920 H.264/AAC output. Long video proxy drift and full format matrix remain. |
 | 33 Hardware encoding | Partially implemented | CPU, NVENC and Intel QSV verified. AMD AMF unverified. Hardware failure recovery needs fault testing. |
-| 34 SQLite | Implemented and verified | Version 2 adds jobs. Populated v1 migration preserves existing records. Projects remain JSON snapshots. |
-| 35–36 Jobs and cache | Partially implemented | SQLite queue and interrupted state recovery tested. Import substeps grouped. Durable input replay, general pause, eviction and multi-instance coordination outstanding. |
+| 34 SQLite | Implemented and verified | Version 3 adds job metadata. Populated v1 and v2 migrations preserve existing records. Projects remain JSON snapshots. |
+| 35–36 Jobs and cache | Partially implemented | SQLite queue and interrupted state recovery tested. Import substeps remain grouped. Process ownership, dependency failure, revision-aware retry and manual cache clearing added. Exact replay, general pause and automatic eviction outstanding. |
 | 37–40 Offline behavior, security, performance and errors | Partially implemented | Offline staged runtime and real local runs. See SECURITY.md, PERFORMANCE.md and NEXT_STEPS.md. |
 | 41–43 Automated, synchronization and video testing | Partially implemented | Unit, native and encoded-frame evidence in TEST_REPORT.md. Statistical singing evaluation and wider fixtures pending. |
 | 44–45 Installer and installation | Partially implemented | Unsigned development NSIS and staged runtime. New upgrade, clean VM, uninstall, license review and signing outstanding. |
@@ -40,4 +40,4 @@ Baseline 503366f was inspected and tagged before modification. MASTER_PROMPT.md 
 
 ## Not implemented
 
-No multi-clip independent language tracks, persistent reusable inference pool, full cache lifecycle manager, or automatic resumption of arbitrary in-flight inference. Cloud work must retain per-request authorization. A signed release and clean-host certificate are pending.
+No persistent reusable inference pool, automatic reference-aware media cleanup or general in-flight inference resumption. Cloud work must retain per-request authorization. A signed release and clean-host certificate are pending.

@@ -13,3 +13,7 @@ Checkpoint checkpoint-v0.1.1-503366f preserves the original clean tree. MASTER_P
 ## 0.2 checkpoint
 
 Implemented the first pass of steps 1–7. See IMPLEMENTATION_STATUS.md for evidence by specification section. Regression coverage now includes a private Mandarin video, mixed-script mapping, stored projects, repeated characters, frame comparisons and hardware export. Continue in NEXT_STEPS.md order. Approval remains limited to model-list discovery. Release gates remain open.
+
+## 0.3 checkpoint
+
+Audited 077c2df, tested account discovery, consumed exactly two authorized short DeepSeek checks, prepared private multilingual outputs, revised the timeline and recovery path, and built the evaluation installer. Priorities are listed in NEXT_STEPS.md. Treat the 0.3 package as unsigned until clean-host lifecycle tests and signing are complete.

@@ -1,5 +1,9 @@
 # Change log
 
+## 0.3.0 · development
+
+Added main visual, Chinese, Pinyin, Bengali and English clip clocks, shared split lanes, keyboard editing, waveform and thumbnail previews, character offset and selected Mandarin region alignment. Added resumable translation batches with consent and distinct style instructions, result cache management, single-owner queue recovery, model retry metadata, saved document drift detection and import cancellation. Upgraded SQLite to v3. The private multilingual project and videos remain outside Git. Improved NSIS staging and verified required runtime components. See TEST_REPORT.md for verification limits.
+
 ## 0.2.0 · development
 
 Added portable projects, audio mixing and overlay editing, waveform correction tools, new layout settings, template exchange, persistent job states, usage estimates and CSV. Hardened provider isolation, consent and media input handling. Added managed local model copies, offline verification and a new-project default. Corrected mixed-script alignment and locked timing resets. Added an optional retry for excessive transcription repetition. The SQLite migration advances to v2. Compatible endpoint credentials need re-entry.

@@ -22,3 +22,7 @@ Native WebView test, 1080 × 1920, 30 fps, 297 video frames plus AAC, title over
 ## Limits
 
 Proxy video, lazy imports, per-request unloading, zoomed lyric viewport filtering, saved stage outputs and a serial work queue bound some costs. Long sessions, peak VRAM, idle and startup metrics, cache growth, editor frame rate, seek latency and sustained performance still need instrumentation. Models reload between uncached jobs. No long-song benchmark is available.
+
+## 0.3 measurements
+
+The native three-output run completed in 648 seconds for three 208.679 s multilingual videos, approximately 29 output frames per second in aggregate. The final isolated runtime check on the original speech fixture took 1.19 s for status, 2.02 s for Mandarin integrity and status, 1.89 s CPU inference, 11.30 s CPU alignment and 3.14 s CUDA inference. These are single observed runs. Normal-speed Chrome checks reported zero dropped frames over nine sampled windows. Uncompressed packaging inputs excluded 19,526,376 bytes. The NSIS executable decreased from 330,409,987 to 324,690,016 bytes, a difference of 5,719,971 bytes.

@@ -1,4 +1,4 @@
-# Security review · 0.2 development build
+# Security review · 0.3 development build
 
 This local code review and targeted test pass cover the desktop client, native IPC, sidecar and provider boundary. Use trusted local files, weights and endpoints. This build is unsigned and has no independent security certification.
 
@@ -19,3 +19,5 @@ Remaining work includes adversarial parser tests in isolation, resource limits f
 ## 0.3 review
 
 The DeepSeek key stayed in Windows Credential Manager. Only two specifically approved original test prompts were sent. The validator discards extra fields and rejects multiline and overlong responses. The paid test is ignored by default and requires an explicit environment guard. The usage record for direct test calls is in TEST_REPORT.md. Custom provider credentials were not supplied to that test. Job recovery stores an allowlisted model size and hashes, never an API request. Clearing cached responses needs native confirmation and retains budget settings and saved documents.
+
+The archive reader now verifies required members, media signatures and hashes before moving staged directories. Rehashed invalid audio was rejected. Signature sniffing cannot guarantee safe decoding. Test unknown inputs only in isolation. The staging filter excludes private file types and development caches. The generated NSIS file listing was inspected. Neither current-user nor machine certificate storage exposed a code-signing identity. Authenticode reported NotSigned. No production installer trust claim is made.

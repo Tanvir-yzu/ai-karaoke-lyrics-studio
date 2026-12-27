@@ -79,3 +79,22 @@ if "--cuda" in sys.argv:
         compute="float16",
         language="zh",
     )["lines"]
+
+if "--region" in sys.argv:
+    row = max(aligned, key=lambda r: len(r["chars"]))
+    chosen = row["chars"][1:5]
+    part = {
+        **row,
+        "chars": chosen,
+        "words": [],
+        "text": "".join(c["text"] for c in chosen),
+        "start": chosen[0]["start"],
+        "end": chosen[-1]["end"],
+    }
+    chunk = call("align", audio=audio, device="cpu", language="zh", lines=[part])[0]
+    assert [x["id"] for x in chunk["chars"]] == [x["id"] for x in chosen]
+    assert all(
+        part["start"] <= x["start"] < x["end"] <= part["end"] for x in chunk["chars"]
+    )
+    assert any(x["source"] == "acoustic" for x in chunk["chars"])
+    print("Region aligned", len(chosen))

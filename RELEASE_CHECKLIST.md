@@ -8,7 +8,12 @@
 - [x] Staged sidecar and FFmpeg checks and unsigned development NSIS build
 - [ ] Complete independent track editing and recoverable scheduling
 - [ ] Long-duration performance and full model lifecycle tests
-- [ ] Paid provider authentication and output checked with authorization
+- [x] DeepSeek model list and two authorized short translation checks
+- [x] Three local caption variants decoded and spot checked
+- [x] v2 migration with stored job and source preservation
+- [x] Independent caption clip and timing UI regressions
+- [ ] Gemini, OpenAI and compatible endpoint live verification
+- [ ] Paid usage, caching and recovery through the app UI with new authorization
 - [ ] Authorized song corpus and human timings checked
 - [ ] Timeline and archive workflow replayed on another machine
 - [ ] Security review and redistribution notices approved
