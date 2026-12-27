@@ -158,7 +158,13 @@ const schema = z.object({
           ...span,
           id,
           asset: key.or(z.literal("")),
+          lane: id.optional(),
           kind: z.enum([
+            "main",
+            "hanzi",
+            "pinyin",
+            "Bengali",
+            "English",
             "background",
             "image",
             "text",
@@ -193,6 +199,21 @@ export function portable(raw: unknown): Project {
     )
   )
     throw Error("Unknown media reference");
+  if (new Set(data.layers.map((l) => l.id)).size !== data.layers.length)
+    throw Error("Duplicate clip");
+  for (const clip of data.layers) {
+    const asset = data.assets.find((a) => a.id === clip.asset);
+    if (
+      ["main", "video", "image", "background"].includes(clip.kind) &&
+      !asset?.video
+    )
+      throw Error("Missing visual clip");
+    if (
+      ["audio", "vocals", "instrumental"].includes(clip.kind) &&
+      !asset?.audio
+    )
+      throw Error("Missing audio clip");
+  }
   return { ...fresh(), ...data };
 }
 export function Portable({

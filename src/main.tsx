@@ -62,7 +62,14 @@ import {
 import { gateway, loadFonts, project, render, url, worker } from "./services";
 import { paint } from "./paint";
 import { Timeline, Wave } from "./Timeline";
-import { Jobs, pipeline, stopJob, stage, progress as reportJob } from "./jobs";
+import {
+  Jobs,
+  ResultCache,
+  pipeline,
+  stopJob,
+  stage,
+  progress as reportJob,
+} from "./jobs";
 import { Usage } from "./Usage";
 import { mix, sync, type MediaMap } from "./Layers";
 import { Portable } from "./portable";
@@ -176,7 +183,10 @@ function Studio() {
     cancel.current = false;
     void f()
       .catch(fail)
-      .finally(() => Busy(""));
+      .finally(() => {
+        pipeline();
+        Busy("");
+      });
   }
   useEffect(() => {
     if (busy) reportJob(busy);
@@ -480,6 +490,7 @@ function Studio() {
         edit({
           assets: p.assets.map((a) => (a === song ? { ...a, stems: true } : a)),
         });
+        await persist(useStudio.getState().p);
         if (op === "separate") return;
       }
       if (["transcribe", "auto", "audio"].includes(op)) {
@@ -599,56 +610,84 @@ function Studio() {
         edit({ lines: rows });
         await persist(useStudio.getState().p);
       }
+      if (op === "auto" || op === "pinyin") {
+        Busy("Generating Pinyin…");
+        const updated = await worker<Line[]>("pinyin", {
+          lines: rows.filter(eligible),
+          style: "tone",
+        });
+        const byID = new Map(updated.map((l) => [l.id, l]));
+        rows = rows.map((l) => byID.get(l.id) || l);
+        edit({ lines: rows });
+        await persist(useStudio.getState().p);
+      }
       if (op === "translate" || (op === "auto" && p.autoTranslate)) {
         if (!p.targets.length) throw Error("Choose a target language");
         for (const target of p.targets) {
           if (cancel.current) return;
-          const data = rows
+          const pending = rows
             .filter(eligible)
             .map(({ id, text }) => ({ id, text }));
-          if (!data.length) throw Error("No unlocked lines");
-          Busy("Translating into " + target + "…");
-          const send = (provider: string) =>
-            gateway<{ id: string; translation: string }[]>("translate", {
-              ...config(provider),
-              project: p.id,
-              style: p.mode,
-              target,
-              rows: data,
+          for (let start = 0; start < pending.length; start += 24) {
+            const data = pending.slice(start, start + 24);
+            if (cancel.current) return;
+
+            Busy(
+              "Translating into " +
+                target +
+                " · " +
+                (start + 1) +
+                "–" +
+                (start + data.length) +
+                " / " +
+                pending.length,
+            );
+            const send = (provider: string) =>
+              gateway<{ id: string; translation: string }[]>("translate", {
+                ...config(provider),
+                project: p.id,
+                style: p.mode,
+                target,
+                rows: data,
+              });
+            const translated = await send(p.provider).catch(async (e) => {
+              const next = p.fallback;
+              if (
+                !next ||
+                next === p.provider ||
+                cancel.current ||
+                !/Rate limited|Provider HTTP 50[234]|Authentication or permission/.test(
+                  String(e),
+                )
+              )
+                throw e;
+              if (
+                !confirm(
+                  String(e) +
+                    "\nUse " +
+                    next +
+                    " for this target? A separate request may be billed.",
+                )
+              )
+                throw e;
+              return send(next);
             });
-          const translated = await send(p.provider).catch(async (e) => {
-            const next = p.fallback;
-            if (
-              !next ||
-              next === p.provider ||
-              cancel.current ||
-              !/Rate limited|Provider HTTP 50[234]|Authentication or permission/.test(
-                String(e),
-              )
-            )
-              throw e;
-            if (
-              !confirm(
-                String(e) +
-                  "\nUse " +
-                  next +
-                  " for this target? A separate request may be billed.",
-              )
-            )
-              throw e;
-            return send(next);
-          });
-          rows = rows.map((l) => {
-            const r = translated.find((x) => x.id === l.id);
-            return r
-              ? {
-                  ...l,
-                  translations: { ...l.translations, [target]: r.translation },
-                }
-              : l;
-          });
-          edit({ lines: rows });
-          await persist(useStudio.getState().p);
+            rows = rows.map((l) => {
+              const r = translated.find((x) => x.id === l.id);
+              return r
+                ? {
+                    ...l,
+                    translations: {
+                      ...l.translations,
+                      [target]: r.translation,
+                    },
+                  }
+                : l;
+            });
+            edit({ lines: rows });
+            await persist(useStudio.getState().p);
+          }
+          if (!pending.length) throw Error("No unlocked lines");
         }
       }
     });
@@ -656,6 +695,7 @@ function Studio() {
   function exportVideo() {
     audio.current?.pause();
     run("Preparing export…", async () => {
+      await persist(p);
       const path = await stage("render", () =>
         render(p, Busy, () => cancel.current),
       );
@@ -896,13 +936,25 @@ function Studio() {
         <div className="stack">
           <Jobs
             fail={fail}
-            retry={(k) => {
+            retry={(k, model) => {
               close();
-              if (k === "import") importFiles();
+              if (k === "download" && model) {
+                if (
+                  confirm(
+                    "Resume or restart the " +
+                      model +
+                      " download? This can use several GB.",
+                  )
+                )
+                  run("Downloading " + model, async () => {
+                    await worker("download", { model });
+                  });
+              } else if (k === "import") importFiles();
               else if (k === "render") exportVideo();
               else process(k);
             }}
           />
+          <ResultCache fail={fail} />
           <Usage logs={logs} fail={fail} />
         </div>
       );
@@ -1194,7 +1246,10 @@ function Studio() {
           </div>
           {p.layers.map((l) => {
             const a = p.assets.find((x) => x.id === l.asset);
-            if (!a || !["background", "image", "video"].includes(l.kind))
+            if (
+              !a ||
+              !["main", "background", "image", "video"].includes(l.kind)
+            )
               return null;
             const ref = (el: HTMLImageElement | HTMLVideoElement | null) => {
               if (el) sources.current.set(l.id, el);
@@ -1343,7 +1398,6 @@ function Studio() {
             <LoaderCircle className="animate-spin" />
             {busy}
             {!busy.startsWith("Installing") &&
-              !busy.startsWith("Reading") &&
               !busy.startsWith("Testing") &&
               !busy.startsWith("Preparing") &&
               !busy.startsWith("Checking") &&

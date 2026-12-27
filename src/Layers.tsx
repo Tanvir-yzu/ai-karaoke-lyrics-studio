@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { S, uid, active, useStudio, type Layer, type Project } from "./model";
+import { convertFileSrc } from "@tauri-apps/api/core";
+import { captionKinds } from "./paint";
 import { Button as B } from "./components/ui/button";
 export const isAudio = (l: Layer) =>
   ["audio", "vocals", "instrumental"].includes(l.kind);
@@ -17,12 +19,31 @@ export function mix(p: Project) {
         : l.volume,
   }));
 }
+export const laneOf = (l: Layer) => l.lane || l.id;
+export function snapTo(
+  edge: number,
+  clips: Layer[],
+  time: number,
+  tolerance: number,
+) {
+  const candidates = [0, time, ...clips.flatMap((l) => [l.start, l.end])];
+  const nearest = candidates.reduce((a, b) =>
+    Math.abs(b - edge) < Math.abs(a - edge) ? b : a,
+  );
+  return Math.abs(nearest - edge) <= tolerance ? nearest : edge;
+}
 export function splitClip(l: Layer, t: number) {
   if (l.locked || !Number.isSafeInteger(t) || t <= l.start || t >= l.end)
     throw Error("Choose a point inside an unlocked clip.");
   return [
     { ...l, end: t },
-    { ...l, id: uid(), start: t, offset: l.offset + t - l.start },
+    {
+      ...l,
+      lane: laneOf(l),
+      id: uid(),
+      start: t,
+      offset: l.offset + t - l.start,
+    },
   ];
 }
 export function moveClip(
@@ -63,17 +84,51 @@ export function Layers({
     [ripple, R] = useState(false);
   const list = p.layers,
     clip = list.find((x) => x.id === selected),
-    index = list.findIndex((x) => x.id === selected);
+    lanes = Array.from(new Set(list.map(laneOf))),
+    index = clip ? lanes.indexOf(laneOf(clip)) : -1;
   const commit = (layers: Layer[]) => {
     if (layers.length > 128) return fail("Limit of 128 clips");
+    for (const item of layers) {
+      if (
+        layers.some(
+          (other) =>
+            other !== item &&
+            laneOf(other) === laneOf(item) &&
+            item.start < other.end &&
+            other.start < item.end,
+        )
+      )
+        return fail(
+          "Clips on the same lane cannot overlap. Move or trim the adjacent clip first.",
+        );
+    }
     edit({ layers });
   };
   const change = (l: Layer, v: Partial<Layer>) =>
-    commit(list.map((x) => (x.id === l.id ? { ...x, ...v } : x)));
+    commit(
+      list.map((x) =>
+        x.id === l.id ||
+        (laneOf(l) === laneOf(x) &&
+          Object.keys(v).length === 1 &&
+          ["visible", "locked", "height", "solo", "mute", "volume"].includes(
+            Object.keys(v)[0],
+          ))
+          ? { ...x, ...v }
+          : x,
+      ),
+    );
   function add(value: string) {
     if (!p.audio) return fail("Import a soundtrack first");
     const [kind, asset = ""] = value.split(":") as [Layer["kind"], string];
-    const start = t >= duration ? 0 : t;
+    const start =
+      t >= duration || captionKinds.includes(kind) || kind === "main" ? 0 : t;
+    if (captionKinds.includes(kind) && !p.lines.length)
+      return fail("Add lyrics first");
+    if (
+      ["English", "Bengali"].includes(kind) &&
+      (!p.targets.includes(kind) || !p.lines.some((l) => l.translations[kind]))
+    )
+      return fail("Enable this target and add translated lines first");
     const text = kind === "text" ? prompt("Overlay text") : "";
     if (kind === "text" && !text) return;
     const layer: Layer = {
@@ -85,7 +140,7 @@ export function Layers({
       offset: 0,
       text: text || "",
       x: 50,
-      y: 20,
+      y: kind === "background" ? 50 : 20,
       scale: kind === "image" ? 25 : 100,
       volume: 100,
       mute: false,
@@ -101,19 +156,95 @@ export function Layers({
     if (
       !clip ||
       clip.locked ||
-      !list[index + delta] ||
-      list[index + delta].locked
+      !lanes[index + delta] ||
+      list.some((l) => laneOf(l) === lanes[index + delta] && l.locked)
     )
       return;
-    const next = list.slice();
-    next.splice(index, 1);
-    next.splice(index + delta, 0, clip);
-    commit(next);
+    const order = lanes.slice();
+    order.splice(index, 1);
+    order.splice(index + delta, 0, laneOf(clip));
+    commit(order.flatMap((k) => list.filter((l) => laneOf(l) === k)));
   }
+  function command(op: string) {
+    if (!clip || clip.locked) return;
+    try {
+      if (op === "split")
+        return commit(list.flatMap((l) => (l === clip ? splitClip(l, t) : l)));
+      if (op === "duplicate") {
+        const len = clip.end - clip.start;
+        const start =
+          clip.end + len <= duration &&
+          !list.some(
+            (l) =>
+              laneOf(l) === laneOf(clip) &&
+              l.start < clip.end + len &&
+              l.end > clip.end,
+          )
+            ? clip.end
+            : clip.start;
+        const next = {
+          ...clip,
+          id: uid(),
+          lane: start === clip.start ? undefined : laneOf(clip),
+          start,
+          end: start + len,
+        };
+        D(next.id);
+        return commit([...list, next]);
+      }
+      if (op === "delete")
+        commit(
+          list
+            .filter((l) => l !== clip)
+            .map((l) =>
+              ripple && !l.locked && l.start >= clip.end
+                ? moveClip(
+                    l,
+                    l.start - clip.end + clip.start,
+                    l.end - clip.end + clip.start,
+                    duration,
+                  )
+                : l,
+            ),
+        );
+    } catch (e) {
+      fail(e);
+    }
+  }
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (
+        !clip ||
+        e.repeat ||
+        document.querySelector(".veil") ||
+        (e.target as HTMLElement).matches(
+          "input,textarea,select,[contenteditable]",
+        )
+      )
+        return;
+      const op =
+        e.key === "Delete"
+          ? "delete"
+          : e.ctrlKey && e.key === "d"
+            ? "duplicate"
+            : e.ctrlKey && e.key === "b"
+              ? "split"
+              : "";
+      if (op) {
+        e.preventDefault();
+        command(op);
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
   function drag(e: React.PointerEvent, l: Layer) {
     e.stopPropagation();
     D(l.id);
-    if (l.locked) return;
+    if (l.locked) {
+      seek(l.start);
+      return;
+    }
     const node = e.currentTarget as HTMLElement,
       rect = node.getBoundingClientRect(),
       width = node.parentElement!.clientWidth,
@@ -125,8 +256,17 @@ export function Layers({
     document.onpointerup = (ev) => {
       document.onpointermove = document.onpointerup = null;
       node.style.transform = "";
-      const step = snap ? 10000 : 1,
-        delta = Math.round(((ev.clientX - x) * duration) / width / step) * step;
+      let delta = Math.round(((ev.clientX - x) * duration) / width);
+      if (snap && delta) {
+        const anchor = right ? l.end : l.start;
+        delta =
+          snapTo(
+            anchor + delta,
+            list.filter((x) => x !== l),
+            t,
+            Math.round((duration * 6) / width),
+          ) - anchor;
+      }
       if (!delta) {
         seek(l.start);
         return;
@@ -155,9 +295,14 @@ export function Layers({
             + Add clip
           </option>
           <option value="text">Text overlay</option>
+          {captionKinds.map((k) => (
+            <option key={k} value={k}>
+              {k === "hanzi" ? "Chinese lyrics" : k} timing
+            </option>
+          ))}
           {p.assets.flatMap((a) =>
             [
-              ...(a.video ? ["background", a.kind] : []),
+              ...(a.video ? ["main", "background", a.kind] : []),
               ...(a.audio ? ["audio"] : []),
               ...(a.stems ? ["vocals", "instrumental"] : []),
             ].map((kind) => (
@@ -198,53 +343,16 @@ export function Layers({
             </button>
             <button
               title="Later layer"
-              disabled={index === list.length - 1}
+              disabled={index === lanes.length - 1}
               onClick={() => reorder(1)}
             >
               ↓
             </button>
-            <button
-              onClick={() => {
-                try {
-                  commit(
-                    list.flatMap((l) => (l === clip ? splitClip(l, t) : l)),
-                  );
-                } catch (e) {
-                  fail(e);
-                }
-              }}
-            >
-              Split
+            <button onClick={() => command("split")}>Split · Ctrl+B</button>
+            <button onClick={() => command("duplicate")}>
+              Duplicate · Ctrl+D
             </button>
-            <button
-              onClick={() => {
-                const next = { ...clip, id: uid() };
-                D(next.id);
-                commit([...list, next]);
-              }}
-            >
-              Duplicate
-            </button>
-            <button
-              onClick={() =>
-                commit(
-                  list
-                    .filter((l) => l !== clip)
-                    .map((l) =>
-                      ripple && !l.locked && l.start >= clip.end
-                        ? moveClip(
-                            l,
-                            l.start - clip.end + clip.start,
-                            l.end - clip.end + clip.start,
-                            duration,
-                          )
-                        : l,
-                    ),
-                )
-              }
-            >
-              Delete
-            </button>
+            <button onClick={() => command("delete")}>Delete</button>
             {isAudio(clip) ? (
               <>
                 {(["mute", "solo"] as const).map((k) => (
@@ -290,7 +398,11 @@ export function Layers({
             {(
               [
                 "height",
-                ...(isAudio(clip) ? ["volume"] : ["x", "y", "scale"]),
+                ...(isAudio(clip)
+                  ? ["volume"]
+                  : captionKinds.includes(clip.kind) || clip.kind === "main"
+                    ? []
+                    : ["x", "y", "scale"]),
               ] as ("height" | "volume" | "x" | "y" | "scale")[]
             ).map((k) => (
               <label key={k}>
@@ -335,31 +447,88 @@ export function Layers({
               move and the edges to trim.
             </p>
           )}
-          {list.map((l) => (
-            <div
-              key={l.id}
-              style={{
-                height: l.height,
-                position: "relative",
-                borderBottom: "1px solid #343347",
-              }}
-            >
+          {lanes.map((k) => {
+            const group = list.filter((l) => laneOf(l) === k);
+            return (
               <div
-                className={"clip " + (l === clip ? "chosen" : "")}
-                onPointerDown={(e) => drag(e, l)}
+                key={k}
                 style={{
-                  opacity: l.visible ? 1 : 0.5,
-                  left: (l.start / duration) * 100 + "%",
-                  width: ((l.end - l.start) / duration) * 100 + "%",
-                  background: isAudio(l) ? "#176345" : undefined,
+                  height: group[0].height,
+                  position: "relative",
+                  borderBottom: "1px solid #343347",
                 }}
               >
-                {l.locked ? "🔒 " : ""}
-                {l.kind} ·{" "}
-                {l.text || p.assets.find((a) => a.id === l.asset)?.name}
+                {group.map((l) => {
+                  const a = p.assets.find((a) => a.id === l.asset);
+                  return (
+                    <div
+                      key={l.id}
+                      className={"clip " + (l === clip ? "chosen" : "")}
+                      onPointerDown={(e) => drag(e, l)}
+                      style={{
+                        opacity: l.visible ? 1 : 0.5,
+                        height: "calc(100% - 4px)",
+                        left: (l.start / duration) * 100 + "%",
+                        width: ((l.end - l.start) / duration) * 100 + "%",
+                        background: isAudio(l)
+                          ? "#176345"
+                          : a?.thumb
+                            ? "linear-gradient(#13102770,#13102770),url(" +
+                              convertFileSrc(a.thumb) +
+                              ") center / auto 100%"
+                            : undefined,
+                      }}
+                    >
+                      {l.locked ? "🔒 " : ""}
+                      {l.kind} ·{" "}
+                      {l.text ||
+                        a?.name ||
+                        p.lines
+                          .filter(
+                            (r) =>
+                              r.start >= l.offset &&
+                              r.start < l.offset + l.end - l.start,
+                          )
+                          .slice(0, 4)
+                          .map((r) =>
+                            l.kind === "pinyin"
+                              ? r.chars.map((c) => c.pinyin).join(" ")
+                              : l.kind === "hanzi"
+                                ? r.text
+                                : r.translations[l.kind],
+                          )
+                          .filter(Boolean)
+                          .join("   •   ")}
+                      {isAudio(l) && a?.peaks.length ? (
+                        <svg
+                          viewBox="0 0 300 30"
+                          preserveAspectRatio="none"
+                          style={{ width: "65%", height: "90%" }}
+                        >
+                          <path
+                            stroke="#59e9a1"
+                            d={Array.from({ length: 300 }, (_, i) => {
+                              const value =
+                                a.peaks[
+                                  Math.floor(
+                                    ((l.offset +
+                                      ((l.end - l.start) * i) / 300) /
+                                      a.duration) *
+                                      a.peaks.length,
+                                  )
+                                ] || 0;
+                              const v = (14 * value) / 32768;
+                              return "M" + i + " " + (15 - v) + "v" + 2 * v;
+                            }).join(" ")}
+                          />
+                        </svg>
+                      ) : null}
+                    </div>
+                  );
+                })}
               </div>
-            </div>
-          ))}
+            );
+          })}
           <div
             style={{
               position: "absolute",

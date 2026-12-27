@@ -107,7 +107,9 @@ export function Api({ fail }: { fail: (e: unknown) => void }) {
       const data = { provider, base, model };
       if (action === "save") {
         const checked = await gateway<string>("validate", data);
-        if (key && model.includes(key))
+        if (model.length > 128 || /[\r\n]/.test(model))
+          throw Error("Invalid model identifier");
+        if (key && (model.includes(key.trim()) || base.includes(key.trim())))
           throw Error("Do not enter credentials in a model ID");
         if (key) {
           await gateway("save", data, key);
@@ -127,6 +129,7 @@ export function Api({ fail }: { fail: (e: unknown) => void }) {
         D("Testing…");
         const list = await gateway<string[]>("test", data);
         H(list);
+        if (!model && list.length === 1) M(list[0]);
         D("Connected · " + list.length + " models");
       }
     } catch (e) {
@@ -142,6 +145,8 @@ export function Api({ fail }: { fail: (e: unknown) => void }) {
             key={x}
             variant={x === provider ? "default" : "outline"}
             onClick={() => {
+              K("");
+              H([]);
               P(x);
               M(config(x).model);
               A(config(x).base);

@@ -11,7 +11,10 @@ export const worker = <T>(command: string, params: unknown = {}) =>
     : stage(
         command,
         () => invoke<T>("worker", { command, params }),
-        ["separate", "transcribe", "align"].includes(command),
+        ["separate", "transcribe", "align", "pinyin"].includes(command),
+        command === "download"
+          ? (params as { model: string }).model
+          : undefined,
       );
 export const gateway = <T>(action: string, p: unknown, secret?: string) =>
   ["translate", "audio"].includes(action)
@@ -73,7 +76,10 @@ export async function render(
   }
   const sources: MediaMap = new Map();
   for (const l of p.layers) {
-    if (!l.visible || !["image", "video", "background"].includes(l.kind))
+    if (
+      !l.visible ||
+      !["main", "image", "video", "background"].includes(l.kind)
+    )
       continue;
     const a = p.assets.find((x) => x.id === l.asset);
     if (!a) throw Error("Missing layer media");

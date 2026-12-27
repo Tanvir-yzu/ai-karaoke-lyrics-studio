@@ -6,6 +6,25 @@ export function position(rows: Line[], t: number, ms: number) {
   const x = ms ? clamp((t - rows[i].start) / (ms * 1000)) : 1;
   return i - 1 + x * x * (3 - 2 * x);
 }
+export const captionKinds = ["hanzi", "pinyin", "Bengali", "English"];
+export function captionPasses(p: Project, t: number) {
+  const passes = new Map<number, Set<string>>();
+  const keys = ["hanzi", "pinyin", ...p.targets];
+  const add = (at: number, key: string) => {
+    if (!passes.has(at)) passes.set(at, new Set());
+    passes.get(at)!.add(key);
+  };
+  for (const key of keys) {
+    const clips = p.layers.filter(
+      (l) => l.kind === key && captionKinds.includes(key),
+    );
+    if (!clips.length) add(t, key);
+    for (const clip of clips)
+      if (clip.visible && active(clip, t))
+        add(t - clip.start + clip.offset, key);
+  }
+  return passes;
+}
 export function paint(
   canvas: HTMLCanvasElement,
   p: Project,
@@ -68,6 +87,10 @@ export function paint(
   for (const l of layers)
     if (l.kind === "background")
       layer(sources?.get(l.id), l.x, l.y, l.scale, true);
+  const main = layers.findLast((l) => l.kind === "main");
+  if (p.layers.some((l) => l.kind === "main"))
+    media = main ? sources?.get(main.id) : undefined;
+  const passes = captionPasses(p, t);
   if (s.full && s.showVideo) {
     layer(media || undefined, 50, 50, 100, true);
     ctx.fillStyle = "#0005";
@@ -123,7 +146,13 @@ export function paint(
           ctx.fill();
         }
     }
-    const line = p.lines.find((l) => active(l, t));
+    const hanTime = Array.from(passes).find(([, channels]) =>
+      channels.has("hanzi"),
+    )?.[0];
+    const line =
+      hanTime === undefined
+        ? undefined
+        : p.lines.find((l) => active(l, hanTime));
     if (line && s.subtitles) {
       font(40 * u, true);
       ctx.fillStyle = "white";
@@ -137,136 +166,141 @@ export function paint(
     ctx.restore();
   }
   const top = vh + m * 1.5,
-    slot = (h - top - m) / s.rows,
-    pos = position(p.lines, t, s.scroll);
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(0, top, w, h - top);
-  ctx.clip();
-  for (
-    let i = Math.floor(pos);
-    i < Math.min(p.lines.length, Math.ceil(pos) + s.rows);
-    i++
-  ) {
-    const l = p.lines[i],
-      y = top + slot * (i - pos + s.textY / 100),
-      on = active(l, t);
-    const tr = s.translations
-      ? p.targets.map((k) => l.translations[k]).filter(Boolean)
-      : [];
-    const size = Math.max(
-      1,
-      Math.min(s.size * u, (slot - s.lineGap * u) / (2.6 + tr.length * 0.78)),
-    );
+    slot = (h - top - m) / s.rows;
+  for (const [t, channels] of passes) {
+    const pos = position(p.lines, t, s.scroll);
     ctx.save();
-    ctx.translate(w / 2, y);
-    if (s.shadow) {
-      ctx.shadowBlur = s.shadow * u;
-      ctx.shadowColor = "#0009";
-      ctx.shadowOffsetY = s.shadow * u * 0.25;
-    }
-    const widths = l.chars.map((c) => {
-      font(size, true);
-      const a = ctx.measureText(c.text).width;
-      font(size * 0.46);
-      return (
-        Math.max(
-          a,
-          s.pinyin ? ctx.measureText(c.pinyin).width : 0,
-          size * 0.52,
-        ) +
-        s.spacing * u
+    ctx.beginPath();
+    ctx.rect(0, top, w, h - top);
+    ctx.clip();
+    for (
+      let i = Math.floor(pos);
+      i < Math.min(p.lines.length, Math.ceil(pos) + s.rows);
+      i++
+    ) {
+      const l = p.lines[i],
+        y = top + slot * (i - pos + s.textY / 100),
+        on = active(l, t);
+      const tr = s.translations
+        ? p.targets
+            .filter((k) => !!l.translations[k])
+            .map((k) => (channels.has(k) ? l.translations[k] : ""))
+        : [];
+      const size = Math.max(
+        1,
+        Math.min(s.size * u, (slot - s.lineGap * u) / (2.6 + tr.length * 0.78)),
       );
-    });
-    const total = widths.reduce((a, b) => a + b, 0),
-      scale = Math.min(1, (w - 2 * m) / total);
-    const baseline = size * ((s.pinyin ? 0.32 : 0) - tr.length * 0.39);
-    ctx.save();
-    ctx.scale(scale, scale);
-    let x = -total / 2;
-    for (const [j, c] of l.chars.entries()) {
-      const word =
-        s.mode === "Word" ? l.words.find((z) => z.id === c.wordId) : null;
-      const timing = s.mode === "Line" ? l : word || c,
-        hot = active(timing, t),
-        done = t >= timing.end,
-        b = widths[j],
-        center = x + b / 2;
-      const normal = on ? s.text : s.upcoming,
-        color = hot
-          ? s.mode === "Fade"
-            ? blend(
-                normal,
-                s.active,
-                clamp(
-                  (t - timing.start) /
-                    Math.min(120000, (timing.end - timing.start) / 2),
-                ),
-              )
-            : s.active
-          : done
-            ? s.completed
-            : normal;
       ctx.save();
-      if (hot && s.mode === "Box") {
-        ctx.fillStyle = s.active;
-        box(x, baseline - size * 0.62, b, size * 1.32, size * 0.22);
-        ctx.fill();
+      ctx.translate(w / 2, y);
+      if (s.shadow) {
+        ctx.shadowBlur = s.shadow * u;
+        ctx.shadowColor = "#0009";
+        ctx.shadowOffsetY = s.shadow * u * 0.25;
       }
-      if (hot && s.mode === "Glow") {
-        ctx.shadowColor = s.active;
-        ctx.shadowBlur = size * 0.35;
-      }
-      if (hot && s.mode === "Underline") {
-        ctx.fillStyle = s.active;
-        ctx.fillRect(x, baseline + size * 0.65, b, size * 0.07);
-      }
-      if (s.pinyin) {
-        ctx.fillStyle = hot || done ? color : s.py;
-        font(size * 0.46);
-        ctx.fillText(c.pinyin, center, baseline - size * 0.99);
-      }
-      if (s.showText) {
+      const widths = l.chars.map((c) => {
         font(size, true);
-        ctx.fillStyle =
-          hot && s.mode === "Box"
-            ? "#121019"
-            : hot && s.mode === "Fill"
-              ? normal
-              : color;
-        if (s.outline || (hot && s.mode === "Outline")) {
-          ctx.strokeStyle = hot && s.mode === "Outline" ? s.active : "#111111";
-          ctx.lineWidth = (s.outline || 5) * u;
-          ctx.strokeText(c.text, center, baseline);
-          if (hot && s.mode === "Outline") ctx.fillStyle = normal;
-        }
-        ctx.fillText(c.text, center, baseline);
-        if (hot && s.mode === "Fill") {
-          ctx.beginPath();
-          ctx.rect(
-            x,
-            baseline - size,
-            (b * (t - c.start)) / (c.end - c.start),
-            size * 2,
-          );
-          ctx.clip();
+        const a = ctx.measureText(c.text).width;
+        font(size * 0.46);
+        return (
+          Math.max(
+            a,
+            s.pinyin ? ctx.measureText(c.pinyin).width : 0,
+            size * 0.52,
+          ) +
+          s.spacing * u
+        );
+      });
+      const total = widths.reduce((a, b) => a + b, 0),
+        scale = Math.min(1, (w - 2 * m) / total);
+      const baseline = size * ((s.pinyin ? 0.32 : 0) - tr.length * 0.39);
+      ctx.save();
+      ctx.scale(scale, scale);
+      let x = -total / 2;
+      for (const [j, c] of l.chars.entries()) {
+        const word =
+          s.mode === "Word" ? l.words.find((z) => z.id === c.wordId) : null;
+        const timing = s.mode === "Line" ? l : word || c,
+          hot = active(timing, t),
+          done = t >= timing.end,
+          b = widths[j],
+          center = x + b / 2;
+        const normal = on ? s.text : s.upcoming,
+          color = hot
+            ? s.mode === "Fade"
+              ? blend(
+                  normal,
+                  s.active,
+                  clamp(
+                    (t - timing.start) /
+                      Math.min(120000, (timing.end - timing.start) / 2),
+                  ),
+                )
+              : s.active
+            : done
+              ? s.completed
+              : normal;
+        ctx.save();
+        if (channels.has("hanzi") && hot && s.mode === "Box") {
           ctx.fillStyle = s.active;
-          ctx.fillText(c.text, center, baseline);
+          box(x, baseline - size * 0.62, b, size * 1.32, size * 0.22);
+          ctx.fill();
         }
+        if (hot && s.mode === "Glow") {
+          ctx.shadowColor = s.active;
+          ctx.shadowBlur = size * 0.35;
+        }
+        if (channels.has("hanzi") && hot && s.mode === "Underline") {
+          ctx.fillStyle = s.active;
+          ctx.fillRect(x, baseline + size * 0.65, b, size * 0.07);
+        }
+        if (channels.has("pinyin") && s.pinyin) {
+          ctx.fillStyle = hot || done ? color : s.py;
+          font(size * 0.46);
+          ctx.fillText(c.pinyin, center, baseline - size * 0.99);
+        }
+        if (channels.has("hanzi") && s.showText) {
+          font(size, true);
+          ctx.fillStyle =
+            hot && s.mode === "Box"
+              ? "#121019"
+              : hot && s.mode === "Fill"
+                ? normal
+                : color;
+          if (s.outline || (hot && s.mode === "Outline")) {
+            ctx.strokeStyle =
+              hot && s.mode === "Outline" ? s.active : "#111111";
+            ctx.lineWidth = (s.outline || 5) * u;
+            ctx.strokeText(c.text, center, baseline);
+            if (hot && s.mode === "Outline") ctx.fillStyle = normal;
+          }
+          ctx.fillText(c.text, center, baseline);
+          if (hot && s.mode === "Fill") {
+            ctx.beginPath();
+            ctx.rect(
+              x,
+              baseline - size,
+              (b * (t - c.start)) / (c.end - c.start),
+              size * 2,
+            );
+            ctx.clip();
+            ctx.fillStyle = s.active;
+            ctx.fillText(c.text, center, baseline);
+          }
+        }
+        ctx.restore();
+        x += b;
       }
       ctx.restore();
-      x += b;
+      font(size * 0.61);
+      ctx.fillStyle = s.translation;
+      tr.forEach((str, j) => {
+        ctx.direction = /^[\u0600-\u08ff]/.test(str) ? "rtl" : "ltr";
+        ctx.fillText(str, 0, baseline + size * (1.28 + j * 0.85), w - 2 * m);
+      });
+      ctx.restore();
     }
     ctx.restore();
-    font(size * 0.61);
-    ctx.fillStyle = s.translation;
-    tr.forEach((str, j) => {
-      ctx.direction = /^[\u0600-\u08ff]/.test(str) ? "rtl" : "ltr";
-      ctx.fillText(str, 0, baseline + size * (1.28 + j * 0.85), w - 2 * m);
-    });
-    ctx.restore();
   }
-  ctx.restore();
   if (s.progress) {
     ctx.fillStyle = s.active;
     ctx.fillRect(0, h - 9 * u, w * clamp(t / duration), 9 * u);

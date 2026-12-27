@@ -6,6 +6,8 @@ type Job = {
   id: string;
   project: string;
   kind: string;
+  model?: string;
+  asset?: string;
   state: string;
   progress: string;
   created: number;
@@ -22,8 +24,11 @@ export function pipeline() {
 }
 export async function stopJob() {
   abort = true;
-  if (current) await job("cancelling", { id: current });
-  await invoke("cancel");
+  try {
+    if (current) await job("cancelling", { id: current });
+  } finally {
+    await invoke("cancel");
+  }
 }
 export function progress(note: string) {
   if (!current || abort || Date.now() - stamp < 400) return;
@@ -34,10 +39,13 @@ export async function stage<T>(
   kind: string,
   run: () => Promise<T>,
   chain = false,
+  model?: string,
 ) {
   const project = useStudio.getState().p.id;
   const id = await job<string>("enqueue", {
     kind,
+    model,
+    asset: useStudio.getState().p.audio,
     project,
     dependency: chain ? last || null : null,
   });
@@ -69,7 +77,7 @@ export function Jobs({
   retry,
   fail,
 }: {
-  retry: (k: string) => void;
+  retry: (k: string, model?: string) => void;
   fail: (e: unknown) => void;
 }) {
   const [items, set] = useState<Job[]>([]),
@@ -95,7 +103,9 @@ export function Jobs({
           {j.project === p.id &&
             ["failed", "interrupted", "cancelled"].includes(j.state) &&
             [
+              ...(j.model ? ["download"] : []),
               "separate",
+              "pinyin",
               "transcribe",
               "align",
               "audio",
@@ -103,10 +113,68 @@ export function Jobs({
               "render",
               "import",
             ].includes(j.kind) && (
-              <Button onClick={() => retry(j.kind)}>Retry</Button>
+              <Button
+                onClick={async () => {
+                  try {
+                    if (
+                      j.kind !== "download" &&
+                      j.kind !== "import" &&
+                      j.asset &&
+                      j.asset !== p.audio
+                    )
+                      throw Error(
+                        "The original soundtrack changed. Select it before retrying.",
+                      );
+                    if (
+                      (await job<boolean>("changed", { id: j.id })) &&
+                      !confirm(
+                        "The saved project changed since this job began. Retry with current edits and settings?",
+                      )
+                    )
+                      return;
+                    retry(j.kind, j.model);
+                  } catch (e) {
+                    fail(e);
+                  }
+                }}
+              >
+                Retry {j.model || ""}
+              </Button>
             )}
         </div>
       ))}
     </details>
+  );
+}
+
+export function ResultCache({ fail }: { fail: (e: unknown) => void }) {
+  const [stats, set] = useState<{ count: number; bytes: number }>();
+  const refresh = () =>
+    invoke<{ count: number; bytes: number }>("project", {
+      action: "cache_info",
+      data: {},
+    }).then(set);
+  useEffect(() => {
+    void refresh().catch(fail);
+  }, []);
+  return (
+    <div className="row">
+      <span className="grow">
+        AI result cache ·{" "}
+        {stats
+          ? stats.count + " entries · " + (stats.bytes / 1e6).toFixed(2) + " MB"
+          : "Checking…"}
+      </span>
+      <Button
+        disabled={!stats?.count}
+        onClick={() =>
+          invoke("project", { action: "clear_results", data: {} })
+            .then(refresh)
+            .catch(fail)
+        }
+      >
+        Clear results
+      </Button>
+    </div>
   );
 }

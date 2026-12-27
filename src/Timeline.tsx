@@ -96,6 +96,10 @@ export function Timeline({
         return;
       }
       try {
+        if (l.chars.some((c) => c.locked))
+          throw Error(
+            "Unlock manual character timings before moving this lyric",
+          );
         const next = retime(
           l,
           l.start + (mode === "end" ? 0 : dt),
@@ -118,12 +122,20 @@ export function Timeline({
           <Redo2 />
         </button>
         <i />
-        <button title="Split at playhead" disabled={!selected} onClick={split}>
-          <Scissors />
-        </button>
-        <button title="Delete line" disabled={!selected} onClick={remove}>
-          <Trash2 />
-        </button>
+        {!layers && (
+          <>
+            <button
+              title="Split at playhead"
+              disabled={!selected}
+              onClick={split}
+            >
+              <Scissors />
+            </button>
+            <button title="Delete line" disabled={!selected} onClick={remove}>
+              <Trash2 />
+            </button>
+          </>
+        )}
         <button onClick={() => L(!layers)}>
           {layers ? "Main timeline" : "Layers · " + p.layers.length}
         </button>

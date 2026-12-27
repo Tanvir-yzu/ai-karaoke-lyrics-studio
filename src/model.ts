@@ -43,7 +43,13 @@ export type Asset = {
 export type Layer = Span & {
   id: string;
   asset: string;
+  lane?: string;
   kind:
+    | "main"
+    | "hanzi"
+    | "pinyin"
+    | "Bengali"
+    | "English"
     | "background"
     | "video"
     | "image"

@@ -155,7 +155,9 @@ async function main() {
   audio.pause();
   if (audio.currentTime < 2.6 || audio.currentTime > 3.2)
     throw Error("Playback clock mismatch");
-  const results = [];
+  await (await import("./interaction")).exerciseTimeline();
+  store.load(restored);
+  const results = ["Timeline and timing pass"];
   for (const selected of (import.meta.env.VITE_TEST_ENCODER || "libx264").split(
     ",",
   )) {
