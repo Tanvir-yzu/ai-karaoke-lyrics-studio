@@ -1,5 +1,9 @@
 # Verification report · Windows 11 x64 · 2026-12-27
 
+## 0.3 development
+
+Started from clean 077c2df. Repeated baseline 10 frontend, 13 Python and 11 Rust checks successfully. DeepSeek discovery authenticated and returned two models. The two specifically authorized translation checks used one original Chinese classroom sentence. The live Bengali result used 104 input and 45 output tokens. English used 104 and 33. Both returned source-preserving arrays accepted by the application validator. The test exercised request construction, authenticated transport and response parsing. No user media or lyrics were sent. App cache, native consent, billing attribution and live failure paths require separate testing. No more paid calls are authorized.
+
 ## 0.2.0 development build
 
 - Production Vite and Tauri NSIS builds passed. ESLint, Ruff, rustfmt and Clippy with warnings denied passed. npm audit reported zero known advisories.
