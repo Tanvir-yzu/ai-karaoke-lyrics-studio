@@ -9,6 +9,14 @@ from pathlib import Path
 
 app = Path(os.environ["LOCALAPPDATA"]) / "AI Karaoke Lyrics Studio"
 data = app.parent / "studio.karaoke.lyrics"
+if "--staged" in sys.argv:
+    app = Path("src-tauri/target/release").resolve()
+for tool in ["ffmpeg", "ffprobe"]:
+    subprocess.run(
+        [app / "bin" / (tool + ".exe"), "-version"],
+        stdout=subprocess.DEVNULL,
+        check=True,
+    )
 env = dict(
     os.environ,
     STUDIO_DATA=str(data),
@@ -40,6 +48,7 @@ def call(name, **params):
 
 audio = str(Path(".local/中文.wav").absolute())
 print(call("status")["modules"])
+assert call("verify_model", model="zh")["zh"]
 r = call(
     "transcribe", audio=audio, device="cpu", model="base", compute="int8", language="zh"
 )

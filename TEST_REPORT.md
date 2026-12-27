@@ -1,4 +1,23 @@
-# Verification report · Windows 11 Pro build 26300
+# Verification report · Windows 11 x64 · 2026-12-27
+
+## 0.2.0 development build
+
+- Production Vite and Tauri NSIS builds passed. ESLint, Ruff, rustfmt and Clippy with warnings denied passed. npm audit reported zero known advisories.
+- Vitest passed 10 tests. Python passed 13 including CTranslate2 copy lifecycle, Traditional alignment, locks and on-disk populated migration. Rust passed 11 with discovery excluded by default. Recovery, credential lifecycle, validation, network policy, budget decisions, mix clocks, archive tampering and migration were exercised.
+- The separately authorized discovery check found no app-saved OpenAI, DeepSeek or Gemini key. No model list was fetched. No compatible endpoint was specified. Paid tests and uploads were outside authorization. API tests supply no evidence of live translation or account access.
+- tests/native.ts ran against debug WebView2 and in-memory SQLite. A 9.908 s original speech fixture used cached Base, WhisperX, manual English and Bengali captions, a generated night background, text and a 90% audio layer. Portable import remapped media and restored the mix. Each of the three original and reimported MP4 pairs matched by SHA-256 with identical placement. A later sample moved the title down to avoid first-screen overlap.
+- FFprobe confirmed 297 H.264 frames at 1080 × 1920 plus AAC for libx264, h264_nvenc and h264_qsv. The native test checked clock advance, pause, seek and half-speed resume. Muted Chrome playback of samples/Layered-practice.mp4 completed with zero reported dropped frames. AMF remains unverified.
+- node tests/sync.mjs compared a 180 px preview and a 360 px encoded and decoded H.264 composition against manually set timing. All 60 frames matched expected active glyph and Pinyin regions. Changes occurred at frames 6, 15, 21 and 51 with zero frame discrepancy. This focused test covers one color mode and discrete boundaries.
+- The supplied 208.65 s recording was evaluated separately. See SONG_TEST.md for the failed vocal-only case and the correction. tests/song-native.ts exercised the local private archive, SQLite reopen, seek and playback, then rendered in 158 s. The application submitted 6,261 frames. FFprobe counted 6,260 frames after shortest-stream muxing at 30 fps, 1080 × 1920 H.264 NVENC lasting 208.666667 s with AAC lasting 208.679002 s. FFmpeg completed a full error-checked decode. The final stream difference was under one frame. Muted Chrome playback at 4× reached the end with 57 reported dropped frames. tests/playback-seek.mjs exercised three 4.5 s normal-speed windows starting at 0.1, 104.34 and 203.68 seconds. Chrome reported 134 frames and zero drops in each window.
+- Final staged runtime checks launched both FFmpeg tools, verified Mandarin weights and exercised CPU Base, Mandarin alignment (23 acoustic Hanzi) and CUDA FP16. This check used cached weights and existing optional packages.
+- NSIS package size 330,409,987 bytes. SHA-256 37752AE29AE15A3AF17F1708782FC5F629819F5FE138D9909E1F7ED334214E0F. No installation over the running user application, no clean VM and no uninstallation were attempted. Existing 0.1.1 installer evidence below is historical.
+
+See PERFORMANCE.md for measurements, SECURITY.md for review scope and BUILD_GUIDE.md for reproduction.
+
+---
+
+## Historical 0.1.1 results
+
 
 Tests ran locally on 2026-12-27. Hardware included 16 logical processors, about 16 GB system memory and an NVIDIA GeForce RTX 4050 Laptop with 6141 MiB. Measurements below are observations from this machine.
 

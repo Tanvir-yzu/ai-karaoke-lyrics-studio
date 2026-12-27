@@ -1,3 +1,5 @@
+import { Wave } from "./Timeline";
+import { offsetLines, resetTiming, wordTime } from "./timing";
 import { useState } from "react";
 import {
   useStudio,
@@ -62,7 +64,15 @@ export function Editor({
   close,
   fail,
   play,
+  speed,
+  rate,
+  loop,
+  repeat,
 }: {
+  rate: number;
+  speed: (v: number) => void;
+  loop: boolean;
+  repeat: (v: boolean) => void;
   line?: Line;
   t: number;
   duration: number;
@@ -87,6 +97,13 @@ export function Editor({
   const [text, T] = useState(l.text),
     [start, A] = useState(l.start / S),
     [end, E] = useState(l.end / S);
+  const [delta, Delta] = useState(0),
+    [global, Global] = useState(false);
+  const peaks = p.assets.find((a) => a.id === p.audio)?.peaks || [];
+  const slice = peaks.slice(
+    Math.floor((l.start / duration) * peaks.length),
+    Math.ceil((l.end / duration) * peaks.length),
+  );
   const [idx, I] = useState(0);
   const patch = (c: Glyph, v: Partial<Glyph>) =>
     L({
@@ -116,7 +133,17 @@ export function Editor({
       } else if (l.start !== a || l.end !== b) next = retime(l, a, b, duration);
       if (next.chars.some((c) => c.start < a || c.end > b || c.end <= c.start))
         throw Error("Each character must fit inside its line");
-      edit({ lines: sorted([...p.lines.filter((x) => x.id !== l.id), next]) });
+      const lines = sorted([...p.lines.filter((x) => x.id !== l.id), next]);
+      edit({
+        lines: delta
+          ? offsetLines(
+              lines,
+              Math.round(delta * 1000),
+              duration,
+              global ? undefined : l.id,
+            )
+          : lines,
+      });
       close();
     } catch (e) {
       fail(e);
@@ -173,6 +200,169 @@ export function Editor({
       ))}
       {l.chars.length > 0 && text === l.text && (
         <>
+          <div className="row">
+            <B onClick={() => seek(t - S / p.fps)}>− frame</B>
+            <B onClick={() => seek(t + S / p.fps)}>+ frame</B>
+            <select value={rate} onChange={(e) => speed(+e.target.value)}>
+              {[0.5, 0.75, 1, 1.25, 1.5, 2].map((x) => (
+                <option value={x} key={x}>
+                  {x}×
+                </option>
+              ))}
+            </select>
+            <label className="row">
+              <input
+                type="checkbox"
+                checked={loop}
+                onChange={() => repeat(!loop)}
+              />
+              Loop line
+            </label>
+          </div>
+          <div
+            style={{
+              position: "relative",
+              height: 74,
+              background: "#102829",
+              color: "#59d692",
+              cursor: "crosshair",
+            }}
+            onPointerDown={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              seek(
+                l.start + ((l.end - l.start) * (e.clientX - r.left)) / r.width,
+              );
+            }}
+          >
+            <Wave peaks={slice} />
+            {l.chars.map((c, j) => (
+              <button
+                key={c.id}
+                title={"Drag start · " + c.text}
+                style={{
+                  position: "absolute",
+                  left: (100 * (c.start - l.start)) / (l.end - l.start) + "%",
+                  top: 0,
+                  bottom: 0,
+                  borderLeft: "2px solid " + (c.locked ? "#cc99ff" : "#fff9"),
+                  color: "white",
+                  cursor: "ew-resize",
+                }}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  const r =
+                    e.currentTarget.parentElement!.getBoundingClientRect();
+                  document.onpointermove = (ev) => {
+                    const n = Math.round(
+                      l.start +
+                        ((ev.clientX - r.left) * (l.end - l.start)) / r.width,
+                    );
+                    if (n >= l.start && n < c.end)
+                      L({
+                        ...l,
+                        chars: l.chars.map((x, k) =>
+                          k === j
+                            ? {
+                                ...x,
+                                start: n,
+                                locked: true,
+                                source: "manual",
+                                confidence: undefined,
+                              }
+                            : x,
+                        ),
+                      });
+                  };
+                  document.onpointerup = () => {
+                    document.onpointerup = document.onpointermove = null;
+                  };
+                }}
+              >
+                {c.text}
+              </button>
+            ))}
+            {t >= l.start && t < l.end && (
+              <div
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  bottom: 0,
+                  width: 2,
+                  left: (100 * (t - l.start)) / (l.end - l.start) + "%",
+                  background: "#ffb52b",
+                  pointerEvents: "none",
+                }}
+              />
+            )}
+          </div>
+          <div className="row">
+            <label>
+              Timing offset in ms
+              <input
+                type="number"
+                value={delta}
+                onChange={(e) => Delta(+e.target.value)}
+              />
+            </label>
+            <label className="row">
+              <input
+                type="checkbox"
+                checked={global}
+                onChange={() => Global(!global)}
+              />
+              All lines
+            </label>
+            <B
+              onClick={() => {
+                try {
+                  L(resetTiming(l));
+                } catch (e) {
+                  fail(e);
+                }
+              }}
+            >
+              Estimate unlocked
+            </B>
+          </div>
+          {l.words.length > 0 && (
+            <details>
+              <summary>Edit word boundaries</summary>
+              {l.words.map((w) => (
+                <div key={w.id} className="row">
+                  <button className="grow" onClick={() => seek(w.start)}>
+                    {w.text}
+                  </button>
+                  {(["start", "end"] as const).map((k) => (
+                    <label key={k}>
+                      {k}
+                      <input
+                        type="number"
+                        step=".01"
+                        defaultValue={w[k] / S}
+                        onBlur={(e) => {
+                          const n = Math.round(+e.target.value * S);
+                          if (n === w[k]) return;
+                          try {
+                            L(
+                              wordTime(
+                                l,
+                                w.id,
+                                k === "start" ? n : w.start,
+                                k === "end" ? n : w.end,
+                              ),
+                            );
+                          } catch (err) {
+                            e.target.value = String(w[k] / S);
+                            fail(err);
+                          }
+                        }}
+                      />
+                    </label>
+                  ))}
+                </div>
+              ))}
+            </details>
+          )}
           <h3>Character timing</h3>
           <small>
             Times in seconds. Editing time or pronunciation locks that

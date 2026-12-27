@@ -916,3 +916,60 @@ summary {
     display: none;
   }
 }
+
+.layerEditor {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  gap: 0.45rem;
+  padding: 0.4rem 1rem;
+}
+.layerBar {
+  flex: none;
+  overflow: auto;
+  white-space: nowrap;
+  font-size: 0.88rem;
+}
+.layerBar select {
+  width: 15rem;
+}
+.layerBar input[type="number"]:not([type="range"]) {
+  width: 5rem;
+  padding: 0.26rem;
+}
+.layerBar label {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.layerBar fieldset {
+  flex: none;
+}
+.layerBar button {
+  padding: 0.45rem;
+  background: #32284b;
+  border-radius: 6px;
+}
+.layerScroll {
+  flex: 1;
+  overflow: auto;
+  min-height: 3rem;
+}
+.layerScroll .clip {
+  justify-content: flex-start;
+}
+.layerScroll .clip:before,
+.layerScroll .clip:after {
+  position: absolute;
+  content: "";
+  height: 70%;
+  width: 3px;
+  background: #fff6;
+  left: 3px;
+  cursor: ew-resize;
+}
+.layerScroll .clip:after {
+  left: auto;
+  right: 3px;
+}

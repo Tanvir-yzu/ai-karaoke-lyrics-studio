@@ -5,3 +5,9 @@ Launch without models for manual editing. AI Model Manager reports Python module
 The Hugging Face cache holds transcription and Demucs files. The app data models/zh folder holds the Mandarin alignment files. Base used 147,882,941 bytes and Small used 486,212,372 bytes in the observed cache. Other download sizes are unverified. Incomplete files or checksum errors require repair or a fresh download. The installer contains no large model weights.
 
 Install optional packages for WhisperX or Demucs, then explicitly download the Mandarin alignment model if needed. Setup uses pip binary wheels and the packaged Demucs wheel. Allow several GB for expanded packages and temporary files. The selection belongs to each project.
+
+## Managed copies
+
+For an installed Faster-Whisper folder, choose Import beside its model size, select a trusted CTranslate2 source, then choose the destination parent. This creates a private copy and records SHA-256 digests. Verify offline compares against the recorded copy. A matching digest does not establish origin or compatibility. Remove copy requires confirmation and retains the source and shared caches. Default applies to new projects. Online checks can download newer files.
+
+Mandarin alignment verification checks the pinned weight digest. Online downloads report completed file counts. Transfer resume depends on the underlying Hub cache. Shared weights, interrupted staging folders and optional dependencies have no general in-app cleanup yet. Each worker exits after the request.

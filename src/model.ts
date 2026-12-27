@@ -1,5 +1,5 @@
 import { create } from "zustand";
-export const uid = () => crypto.randomUUID();
+export const uid = (): string => crypto.randomUUID();
 export const S = 1000000;
 export const clock = (us: number) =>
   Math.floor(us / S / 60) +
@@ -40,7 +40,38 @@ export type Asset = {
   format: { size: string; bit_rate: string };
   stems?: boolean;
 };
+export type Layer = Span & {
+  id: string;
+  asset: string;
+  kind:
+    | "background"
+    | "video"
+    | "image"
+    | "text"
+    | "audio"
+    | "vocals"
+    | "instrumental";
+  text: string;
+  x: number;
+  y: number;
+  scale: number;
+  offset: number;
+  volume: number;
+  mute: boolean;
+  solo: boolean;
+  visible: boolean;
+  locked: boolean;
+  height: number;
+};
 export const defaults = {
+  gradient: false,
+  gradientEnd: "#413073",
+  shadow: 0,
+  outline: 0,
+  lineGap: 0,
+  videoY: 50,
+  textY: 50,
+  full: false,
   background: "#f4f1e9",
   text: "#18171c",
   active: "#47f076",
@@ -70,6 +101,7 @@ export const fresh = () => ({
   id: uid(),
   name: "Untitled project",
   assets: [] as Asset[],
+  layers: [] as Layer[],
   audio: "",
   visual: "",
   lines: [] as Line[],
@@ -80,7 +112,7 @@ export const fresh = () => ({
   fps: 30,
   bitrate: 10,
   encoder: "libx264",
-  model: "base",
+  model: globalThis.localStorage?.getItem("defaultModel") || "base",
   device: "cpu",
   alignmentDevice: "cpu",
   compute: "int8",
@@ -93,6 +125,7 @@ export const fresh = () => ({
   autoAlign: true,
   autoTranslate: false,
   provider: "DeepSeek",
+  fallback: "",
   targets: ["Bengali", "English"],
   mode: "Natural",
   vocals: false,
@@ -119,7 +152,12 @@ export const useStudio = create<Store>((set) => ({
       past: [...past.slice(-49), p],
       future: [],
     })),
-  load: (p) => set({ p, past: [], future: [] }),
+  load: (p) =>
+    set({
+      p: { ...fresh(), ...p, style: { ...defaults, ...p.style } },
+      past: [],
+      future: [],
+    }),
   undo: () =>
     set(({ p, past, future }) =>
       past.length

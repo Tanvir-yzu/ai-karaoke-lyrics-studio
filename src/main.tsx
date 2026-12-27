@@ -62,6 +62,10 @@ import {
 import { gateway, loadFonts, project, render, url, worker } from "./services";
 import { paint } from "./paint";
 import { Timeline, Wave } from "./Timeline";
+import { Jobs, pipeline, stopJob, stage, progress as reportJob } from "./jobs";
+import { Usage } from "./Usage";
+import { mix, sync, type MediaMap } from "./Layers";
+import { Portable } from "./portable";
 import { Bulk, Editor, splitLine } from "./Editor";
 import { Api, config, Inspector, ModelPage, Templates } from "./Inspector";
 import { serialize } from "./subtitles";
@@ -132,8 +136,41 @@ function Studio() {
     live = p.lines.find((l) => active(l, time));
   const close = () => Open(""),
     fail = (e: unknown) => Msg(String(e instanceof Error ? e.message : e));
+  const mixKey = JSON.stringify(mix(p)),
+    [mixed, Mixed] = useState(""),
+    sources = useRef<MediaMap>(new Map());
+  useEffect(() => {
+    let alive = true;
+    if (!p.audio || mixKey === "[]") {
+      Mixed("");
+      return;
+    }
+    const timer = setTimeout(() => {
+      invoke<string>("mix", { asset: p.audio, clips: JSON.parse(mixKey) })
+        .then((path) => {
+          if (alive) {
+            const a = audio.current;
+            const t = a?.currentTime || 0;
+            if (a)
+              a.onloadedmetadata = () => {
+                a.currentTime = t;
+                a.onloadedmetadata = null;
+              };
+            Mixed(convertFileSrc(path));
+          }
+        })
+        .catch((e) => {
+          if (alive) fail(e);
+        });
+    }, 180);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [mixKey, p.audio]);
   function run(label: string, f: () => Promise<void>) {
     if (busy) return;
+    pipeline();
     Busy(label);
     Msg("");
     cancel.current = false;
@@ -141,6 +178,9 @@ function Studio() {
       .catch(fail)
       .finally(() => Busy(""));
   }
+  useEffect(() => {
+    if (busy) reportJob(busy);
+  }, [busy]);
   function persist(data = p) {
     Saved("Saving…");
     const job = saving.current.catch(() => undefined).then(() => save(data));
@@ -215,13 +255,15 @@ function Studio() {
         Busy((old) =>
           !old
             ? ""
-            : x.line
-              ? "Aligning line " + x.line + " / " + x.total
-              : "Transcribed " +
-                x.seconds.toFixed(1) +
-                " / " +
-                x.duration.toFixed(1) +
-                " s",
+            : x.files
+              ? "Checked files " + x.files + " / " + x.total
+              : x.line
+                ? "Aligning line " + x.line + " / " + x.total
+                : "Transcribed " +
+                  x.seconds.toFixed(1) +
+                  " / " +
+                  x.duration.toFixed(1) +
+                  " s",
         ),
     );
     return () => {
@@ -297,6 +339,7 @@ function Studio() {
           v.play().catch(fail);
         }
       }
+      sync(sources.current, p, t, !a.paused, a.playbackRate, fail);
       if (canvas.current)
         paint(
           canvas.current,
@@ -304,6 +347,7 @@ function Studio() {
           t,
           visual?.kind === "image" ? image.current : v,
           safe,
+          sources.current,
         );
       if (Math.abs(t - last) > 25000 || (a.paused && t !== last)) {
         Time(t);
@@ -327,6 +371,11 @@ function Studio() {
     v?.addEventListener("seeked", start);
     v?.addEventListener("loadeddata", start);
     image.current?.addEventListener("load", start);
+    const extra = Array.from(sources.current.values());
+    extra.forEach((x) => {
+      for (const e of ["load", "loadeddata", "seeked"])
+        x.addEventListener(e, start);
+    });
     let mounted = true;
     loadFonts(p)
       .then(() => {
@@ -337,6 +386,10 @@ function Studio() {
     const img = image.current;
     return () => {
       mounted = false;
+      extra.forEach((x) => {
+        for (const e of ["load", "loadeddata", "seeked"])
+          x.removeEventListener(e, start);
+      });
       cancelAnimationFrame(raf);
       for (const e of events) a.removeEventListener(e, start);
       v?.removeEventListener("seeked", start);
@@ -351,7 +404,9 @@ function Studio() {
   }, [live?.id]);
   function importFiles(dropFiles = false) {
     run("Reading media and generating proxies…", async () => {
-      const files = await invoke<Asset[]>("import_media", { dropFiles });
+      const files = await stage("import", () =>
+        invoke<Asset[]>("import_media", { dropFiles }),
+      );
       if (!files.length) return;
       const assets = [
         ...p.assets,
@@ -397,6 +452,7 @@ function Studio() {
       }
       if (!song) throw Error("Import audio or a music video first.");
       if (p.locked) throw Error("Unlock the lyrics track first.");
+      await persist(p);
       let rows = p.lines,
         language = p.language;
       const params = {
@@ -443,12 +499,27 @@ function Studio() {
         )
           return;
         if (op === "audio") {
-          const result = await gateway("audio", {
-            provider: "OpenAI",
-            asset: p.audio,
-            project: p.id,
-          });
-          rows = await worker<Line[]>("provider", { result });
+          rows = [];
+          const count = Math.ceil(duration / (600 * S));
+          for (let chunk = 0; chunk < count; chunk++) {
+            if (cancel.current) throw Error("Cancelled");
+            Busy("OpenAI audio " + (chunk + 1) + " / " + count);
+            const result = await gateway("audio", {
+              provider: "OpenAI",
+              asset: p.audio,
+              project: p.id,
+              chunk,
+            });
+            const next = await worker<Line[]>("provider", {
+              result,
+              offset: chunk * 600,
+            });
+            rows.push(...next);
+            if (next.length) {
+              edit({ lines: rows.slice(), transcript: rows.slice() });
+              await persist(useStudio.getState().p);
+            }
+          }
         } else {
           Busy("Transcribing on " + p.device + "…");
           const local = (device: string, compute: string) =>
@@ -472,6 +543,26 @@ function Studio() {
           );
           rows = result.lines;
           language = result.language;
+          if (
+            rows.some((l) =>
+              /(.{1,12})\1{7}/u.test(l.text.replace(/\s/g, "")),
+            ) &&
+            confirm(
+              "Excessive repetition detected. Retry locally without previous segment context? Cancel keeps the current transcription for review.",
+            )
+          ) {
+            const retry = await worker<{ lines: Line[]; language: string }>(
+              "transcribe",
+              {
+                ...params,
+                device: useStudio.getState().p.device,
+                compute: useStudio.getState().p.compute,
+                context: false,
+              },
+            );
+            rows = retry.lines;
+            language = retry.language;
+          }
         }
         if (rows.some((l) => l.start < 0 || l.start >= duration))
           throw Error("Transcription outside audio bounds");
@@ -517,14 +608,35 @@ function Studio() {
             .map(({ id, text }) => ({ id, text }));
           if (!data.length) throw Error("No unlocked lines");
           Busy("Translating into " + target + "…");
-          const translated = await gateway<
-            { id: string; translation: string }[]
-          >("translate", {
-            ...config(p.provider),
-            project: p.id,
-            style: p.mode,
-            target,
-            rows: data,
+          const send = (provider: string) =>
+            gateway<{ id: string; translation: string }[]>("translate", {
+              ...config(provider),
+              project: p.id,
+              style: p.mode,
+              target,
+              rows: data,
+            });
+          const translated = await send(p.provider).catch(async (e) => {
+            const next = p.fallback;
+            if (
+              !next ||
+              next === p.provider ||
+              cancel.current ||
+              !/Rate limited|Provider HTTP 50[234]|Authentication or permission/.test(
+                String(e),
+              )
+            )
+              throw e;
+            if (
+              !confirm(
+                String(e) +
+                  "\nUse " +
+                  next +
+                  " for this target? A separate request may be billed.",
+              )
+            )
+              throw e;
+            return send(next);
           });
           rows = rows.map((l) => {
             const r = translated.find((x) => x.id === l.id);
@@ -544,7 +656,9 @@ function Studio() {
   function exportVideo() {
     audio.current?.pause();
     run("Preparing export…", async () => {
-      const path = await render(p, Busy, () => cancel.current);
+      const path = await stage("render", () =>
+        render(p, Busy, () => cancel.current),
+      );
       if (path) Msg("Validated MP4 saved to " + path);
     });
   }
@@ -623,6 +737,7 @@ function Studio() {
           >
             Save as new copy
           </B>
+          <Portable open={changeProject} fail={fail} />
           {recent.map((x) => (
             <div key={x.id} className="row card">
               <button
@@ -759,6 +874,16 @@ function Studio() {
           duration={duration}
           t={time}
           play={play}
+          rate={speed}
+          speed={(v) => {
+            Speed(v);
+            if (audio.current) audio.current.playbackRate = v;
+          }}
+          loop={loop}
+          repeat={(v) => {
+            Id((selected || live || p.lines[0])?.id || "");
+            Loop(v);
+          }}
           seek={seek}
           close={close}
           fail={fail}
@@ -769,22 +894,16 @@ function Studio() {
     if (modal === "History & Usage")
       return (
         <div className="stack">
-          <p>
-            {logs.filter((l) => l.kind === "api").length} provider requests in
-            recent history · Billing unknown
-          </p>
-          {logs.map((x, i) => (
-            <div key={i} className="stack card">
-              <strong>
-                {x.kind} · {new Date(x.created * 1000).toLocaleString()}
-              </strong>
-              {Object.entries(x.detail).map(([k, v]) => (
-                <small key={k}>
-                  {k} · {typeof v === "string" ? v : JSON.stringify(v)}
-                </small>
-              ))}
-            </div>
-          ))}
+          <Jobs
+            fail={fail}
+            retry={(k) => {
+              close();
+              if (k === "import") importFiles();
+              else if (k === "render") exportVideo();
+              else process(k);
+            }}
+          />
+          <Usage logs={logs} fail={fail} />
         </div>
       );
     if (modal === "Settings")
@@ -855,7 +974,7 @@ function Studio() {
       );
     return (
       <div className="stack">
-        <h3>AI Karaoke Lyrics Studio · 0.1.1</h3>
+        <h3>AI Karaoke Lyrics Studio · 0.2.0</h3>
         <p>
           Windows development build. Faster-Whisper, WhisperX, Pypinyin and
           FFmpeg run locally. Translation requires a provider account.
@@ -870,7 +989,7 @@ function Studio() {
           <span>
             <Play fill="white" />
           </span>
-          AI Karaoke Lyrics Studio <small>v0.1</small>
+          AI Karaoke Lyrics Studio <small>v0.2 dev</small>
         </div>
         <label className="projectName">
           Project{" "}
@@ -1073,9 +1192,37 @@ function Studio() {
               </div>
             )}
           </div>
+          {p.layers.map((l) => {
+            const a = p.assets.find((x) => x.id === l.asset);
+            if (!a || !["background", "image", "video"].includes(l.kind))
+              return null;
+            const ref = (el: HTMLImageElement | HTMLVideoElement | null) => {
+              if (el) sources.current.set(l.id, el);
+              else sources.current.delete(l.id);
+            };
+            return a.kind === "video" ? (
+              <video
+                key={l.id}
+                ref={ref}
+                crossOrigin="anonymous"
+                src={url(a)}
+                muted
+                loop
+                hidden
+              />
+            ) : (
+              <img
+                key={l.id}
+                ref={ref}
+                crossOrigin="anonymous"
+                hidden
+                src={url(a)}
+              />
+            );
+          })}
           <audio
             ref={audio}
-            src={url(song, p.stem)}
+            src={mixed || url(song, p.stem)}
             onPlay={() => Playing(true)}
             onPause={() => Playing(false)}
             onError={() => {
@@ -1200,12 +1347,11 @@ function Studio() {
               !busy.startsWith("Testing") &&
               !busy.startsWith("Preparing") &&
               !busy.startsWith("Checking") &&
-              !busy.startsWith("Opening") &&
-              !busy.startsWith("Translating") && (
+              !busy.startsWith("Opening") && (
                 <B
                   onClick={() => {
                     cancel.current = true;
-                    invoke("cancel").catch(fail);
+                    stopJob().catch(fail);
                   }}
                 >
                   Cancel

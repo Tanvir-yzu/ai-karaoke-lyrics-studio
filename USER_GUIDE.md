@@ -10,3 +10,11 @@
 8. Export Video opens encoding options. Test encoders on the current hardware or keep libx264. Choose a destination directory. The output gets a unique name. History & Usage shows the validated path. Keep the window open while encoding.
 
 If playback fails, import the source again. If GPU inference fails, use CPU INT8. If you see a model lookup failure, verify that the correct weights and optional packages exist. A new media selection can change the timeline duration. Check all timings before export.
+
+## Editing in 0.2
+
+- Select Layers above the timeline. Add a background, an overlay or an audio clip. Use the clip body to move it and edges to trim. The layer order affects drawing. Splitting, duplication, visibility, locking, height and ripple controls change project data. The main audio sets project duration. With audio layers present, add the original soundtrack as a layer if you want to hear it alongside stems. Avoid clipping when combining tracks.
+- Open a lyric, drag character boundaries on the waveform or set times numerically. Tap successive starts during playback. Loop the selected line or slow playback and step frames for fine adjustments. Use Estimate unlocked for gaps between locks. Check word times separately. Unlock corrections deliberately before regeneration. Only one selected line can be realigned at a time.
+- The ten presets are starting styles. Select target languages separately for bilingual or trilingual layouts. Save and exchange custom styles from Templates. Check small screens and overlay placement before a long render.
+- Under My Projects, expand Portable projects and relinking. Export .akls with prepared media for another PC. Without media use Check media and Relink. Accept a changed source only after checking duration. Review stem availability and rerun separation if needed. Import makes a new project. External raw files and provider settings are excluded.
+- History & Usage lists jobs and selected retry actions. A retry uses current settings. After an interruption reopen your project first. Review billing before repeating a cloud request. If a local transcript shows excessive repetition, try the offered local retry or use the original mix. Review text and pronunciation before relying on alignment.

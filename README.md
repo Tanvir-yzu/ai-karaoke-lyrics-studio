@@ -1,6 +1,6 @@
 # AI Karaoke Lyrics Studio
 
-A Windows 11 desktop editor for synchronized multilingual videos. This is a development build. See [verification](TEST_REPORT.md) and [remaining work](IMPLEMENTATION_STATUS.md) before using it for production.
+Version 0.2.0 development build. A Windows 11 desktop editor for synchronized multilingual videos. This is a development build. See [verification](TEST_REPORT.md) and [remaining work](IMPLEMENTATION_STATUS.md) before using it for production.
 
 ![Frame from the speech demo](samples/frame.png)
 
@@ -11,3 +11,9 @@ A Windows 11 desktop editor for synchronized multilingual videos. This is a deve
 Use the [Windows installer](WINDOWS_INSTALLER_GUIDE.md) or [build from source](BUILD_GUIDE.md). Import audio or a video, choose AI Model Manager, then AI Tools. Base and CPU INT8 are the initial settings. Disable optional alignment until you install its packages and weights. You can edit timed lyrics without weights. The default canvas is 1080 × 1920.
 
 The [user guide](USER_GUIDE.md) covers editing, timing and rendering. Read [privacy](PRIVACY.md) before using cloud tools and [provider configuration](API_PROVIDER_GUIDE.md) to add a key. Run only trusted local media. Do not distribute this build without reviewing [third-party obligations](THIRD_PARTY_LICENSES.md).
+
+## Verification artifacts
+
+[Layered spoken example](samples/Layered-practice.mp4) · [Native verification capture](samples/verification.png) · [Performance observations](PERFORMANCE.md) · [Security review](SECURITY.md) · [Release gates](RELEASE_CHECKLIST.md)
+
+The separate supplied song, stems, transcript and corrected project stay on this PC outside version control. No provider received the recording.

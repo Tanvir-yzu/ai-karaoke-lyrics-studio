@@ -94,3 +94,37 @@ def test_inference():
         print,
     )
     assert result["language"] == "zh" and result["lines"][0]["words"]
+
+
+def test_local_import(tmp_path, monkeypatch):
+    monkeypatch.setattr(w, "ROOT", tmp_path / "data")
+    src = tmp_path / "model"
+    src.mkdir()
+    for file in [*w.FILES[:3], "other.py"]:
+        (src / file).write_bytes(b"{}")
+    config = {"model": "tiny", "source": str(src), "destination": str(tmp_path)}
+    events = []
+    w.manage("import_model", config, events.append)
+    folder = w.imported("tiny", True)
+    assert folder != src and not (folder / "other.py").exists()
+    assert events[-1] == {"files": 3, "total": 3}
+    (folder / "model.bin").write_bytes(b"bad")
+    with pytest.raises(ValueError):
+        w.imported("tiny", True)
+    (folder / "model.bin").write_bytes(b"{}")
+    w.manage("remove_model", config, events.append)
+    assert not folder.exists() and (src / "model.bin").is_file()
+    with pytest.raises(ValueError):
+        w.registration("../bad")
+
+
+def test_script_and_overlap():
+    row = w.line("風來", 0, 1000000)
+    if sys.platform == "win32":
+        assert w.alignment_text("風來") == "风来"
+    w.apply_alignment(
+        row, [{"char": "风", "start": 0, "end": 0.7}, {"char": "来"}], {"风": 1}, "风来"
+    )
+    a, b = row["chars"]
+    assert a["source"] == "acoustic" and a["text"] == "風"
+    assert b["start"] == a["end"] == 700000 and b["source"] == "estimated"

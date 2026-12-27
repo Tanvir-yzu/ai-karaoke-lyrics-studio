@@ -1,12 +1,22 @@
+import { mix, type MediaMap } from "./Layers";
+import { stage } from "./jobs";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { type Project, type Asset, S } from "./model";
 import { frameTime, paint } from "./paint";
 export const project = <T = void>(action: string, data: unknown = {}) =>
   invoke<T>("project", { action, data });
 export const worker = <T>(command: string, params: unknown = {}) =>
-  invoke<T>("worker", { command, params });
+  ["status", "provider", "line"].includes(command)
+    ? invoke<T>("worker", { command, params })
+    : stage(
+        command,
+        () => invoke<T>("worker", { command, params }),
+        ["separate", "transcribe", "align"].includes(command),
+      );
 export const gateway = <T>(action: string, p: unknown, secret?: string) =>
-  invoke<T>("gateway", { action, p, secret });
+  ["translate", "audio"].includes(action)
+    ? stage(action, () => invoke<T>("gateway", { action, p }), true)
+    : invoke<T>("gateway", { action, p, secret });
 export const url = (a: Asset | undefined, stem?: string) =>
   a ? convertFileSrc(stem ? a.dir + "/" + stem + ".wav" : a.src) : undefined;
 export type Status = {
@@ -16,7 +26,10 @@ export type Status = {
   cuda: number;
   compute: string[];
   modules: Record<string, boolean>;
-  models: Record<string, { path: string; bytes: number } | null>;
+  models: Record<
+    string,
+    { path: string; bytes: number; revision: string; managed: boolean } | null
+  >;
   zh: boolean;
 };
 function ready(media: HTMLVideoElement, event: string) {
@@ -58,12 +71,34 @@ export async function render(
       await ready(video, "loadeddata");
     }
   }
+  const sources: MediaMap = new Map();
+  for (const l of p.layers) {
+    if (!l.visible || !["image", "video", "background"].includes(l.kind))
+      continue;
+    const a = p.assets.find((x) => x.id === l.asset);
+    if (!a) throw Error("Missing layer media");
+    if (a.kind === "image") {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.src = url(a)!;
+      await img.decode();
+      sources.set(l.id, img);
+    } else {
+      const vid = document.createElement("video");
+      vid.crossOrigin = "anonymous";
+      vid.muted = true;
+      vid.src = url(a)!;
+      await ready(vid, "loadeddata");
+      sources.set(l.id, vid);
+    }
+  }
   await loadFonts(p);
   const count = Math.ceil((sound.duration * p.fps) / S);
   if (
     !(await invoke<boolean>("begin", {
       config: {
         asset: p.audio,
+        clips: mix(p),
         width: p.width,
         height: p.height,
         encoder: p.encoder,
@@ -86,7 +121,18 @@ export async function render(
           await seek;
         }
       }
-      paint(canvas, p, t, image || video);
+      for (const l of p.layers) {
+        const v = sources.get(l.id);
+        if (!(v instanceof HTMLVideoElement) || t < l.start || t >= l.end)
+          continue;
+        const time = ((t - l.start + l.offset) / S) % v.duration;
+        if (Math.abs(v.currentTime - time) > 0.0001) {
+          const wait = ready(v, "seeked");
+          v.currentTime = time;
+          await wait;
+        }
+      }
+      paint(canvas, p, t, image || video, false, sources);
       const blob = await new Promise<Blob>((res, rej) =>
         canvas.toBlob(
           (b) => (b ? res(b) : rej(Error("Frame encoding failed"))),

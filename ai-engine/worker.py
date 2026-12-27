@@ -115,11 +115,102 @@ def line(text, start, end, words=None, source="estimated"):
     }
 
 
+FILES = (
+    "model.bin",
+    "tokenizer.json",
+    "config.json",
+    "preprocessor_config.json",
+    "vocabulary.json",
+    "vocabulary.txt",
+)
+
+
+def registration(model):
+    if model not in MODELS:
+        raise ValueError("Unknown model")
+    return ROOT / "models" / (model + ".local")
+
+
+def imported(model, verify=False):
+    pointer = registration(model)
+    if not pointer.exists():
+        return None
+    record = json.loads(pointer.read_text(encoding="utf8"))
+    folder = Path(record["folder"])
+    if (
+        not regex.fullmatch(r"akls-" + model + r"-[a-f0-9]{32}", folder.name)
+        or folder.is_symlink()
+        or folder.is_junction()
+    ):
+        raise ValueError("Invalid managed directory")
+    hashes = record["hashes"]
+    if not set(FILES[:3]) <= hashes.keys() <= set(FILES):
+        raise ValueError("Invalid file list")
+    for name, checksum in hashes.items():
+        f = folder / name
+        if f.is_symlink() or not f.is_file() or (verify and digest(f) != checksum):
+            raise ValueError("Imported model changed or missing")
+    return folder
+
+
+def manage(cmd, p, report):
+    import shutil
+    import tempfile
+
+    model = p["model"]
+    pointer = registration(model)
+    if cmd == "remove_model":
+        folder = imported(model, True)
+        if folder is None:
+            raise ValueError("Only imported copies can be removed")
+        names = json.loads(pointer.read_text(encoding="utf8"))["hashes"]
+        if set(names) != set(os.listdir(folder)):
+            raise ValueError("Unexpected files in managed folder")
+        pointer.unlink()
+        for name in names:
+            (folder / name).unlink()
+        folder.rmdir()
+        return
+    if pointer.exists():
+        raise ValueError("Remove the previous imported copy first")
+    src = Path(p["source"])
+    dest = Path(p["destination"])
+    if not all((src / name).is_file() for name in FILES[:3]):
+        raise ValueError("Select a Faster-Whisper CTranslate2 folder")
+    names = [n for n in FILES if (src / n).is_file()]
+    total = sum((src / n).stat().st_size for n in names)
+    if total > 8 * 1024**3 or total > shutil.disk_usage(dest).free:
+        raise ValueError("Model too large or insufficient space")
+    folder = dest / ("akls-" + model + "-" + uuid.uuid4().hex)
+    hashes = {}
+    with tempfile.TemporaryDirectory(dir=dest) as tmp:
+        for idx, name in enumerate(names):
+            path = src / name
+            if path.is_symlink() or (
+                name != "model.bin" and path.stat().st_size > 32 * 1024**2
+            ):
+                raise ValueError("Unsafe file")
+            if name.endswith(".json"):
+                json.loads(path.read_text(encoding="utf8"))
+            shutil.copyfile(path, Path(tmp) / name)
+            hashes[name] = digest(Path(tmp) / name)
+            if hashes[name] != digest(path):
+                raise ValueError("Copy mismatch")
+            report({"files": idx + 1, "total": len(names)})
+        Path(tmp).rename(folder)
+    pointer.parent.mkdir(exist_ok=True, parents=True)
+    with pointer.open("x", encoding="utf8") as f:
+        json.dump({"folder": str(folder), "hashes": hashes}, f)
+
+
 def locate(model):
     from faster_whisper.utils import download_model
 
     if model not in MODELS:
         raise ValueError("Unknown model")
+    local = imported(model)
+    if local:
+        return local
     pointer = ROOT / "models" / (model + ".revision")
     if pointer.exists():
         from faster_whisper.utils import _MODELS
@@ -167,47 +258,46 @@ def status():
                 path = locate(model)
                 data["models"][model] = {
                     "path": str(path),
+                    "revision": path.name,
+                    "managed": registration(model).exists(),
                     "bytes": sum(
                         f.stat().st_size for f in path.glob("*") if f.is_file()
                     ),
                 }
-            except (OSError, FileNotFoundError):
+            except (OSError, ValueError):
                 data["models"][model] = None
     return data
 
 
-def download(model):
+def download(model, report):
     from faster_whisper.utils import _MODELS
     from huggingface_hub import hf_hub_download, model_info
 
     if model == "zh":
         repo = "jonatasgrosman/wav2vec2-large-xlsr-53-chinese-zh-cn"
-        for name in [
-            "config.json",
-            "preprocessor_config.json",
-            "vocab.json",
-            "special_tokens_map.json",
-            "pytorch_model.bin",
-        ]:
+        for idx, name in enumerate(
+            [
+                "config.json",
+                "preprocessor_config.json",
+                "vocab.json",
+                "special_tokens_map.json",
+                "pytorch_model.bin",
+            ]
+        ):
             hf_hub_download(repo, name, revision=REV, local_dir=ZH)
+            report({"files": idx + 1, "total": 5})
         if digest(ZH / "pytorch_model.bin") != SHA:
             raise ValueError("Invalid Mandarin weights")
     else:
         if model not in MODELS:
             raise ValueError("Unknown model")
         info = model_info(_MODELS[model], files_metadata=True)
-        for f in info.siblings:
-            if f.rfilename in [
-                "model.bin",
-                "config.json",
-                "tokenizer.json",
-                "preprocessor_config.json",
-                "vocabulary.json",
-                "vocabulary.txt",
-            ]:
-                file = hf_hub_download(info.id, f.rfilename, revision=info.sha)
-                if f.lfs and digest(file) != f.lfs.sha256:
-                    raise ValueError("Weight checksum mismatch")
+        files = [f for f in info.siblings if f.rfilename in FILES]
+        for idx, f in enumerate(files):
+            file = hf_hub_download(info.id, f.rfilename, revision=info.sha)
+            if f.lfs and digest(file) != f.lfs.sha256:
+                raise ValueError("Weight checksum mismatch")
+            report({"files": idx + 1, "total": len(files)})
         (ROOT / "models").mkdir(exist_ok=True, parents=True)
         (ROOT / "models" / (model + ".revision")).write_text(info.sha, encoding="ascii")
         locate(model)
@@ -232,6 +322,7 @@ def transcribe(audio, p, report):
         beam_size=p.get("beam", 5),
         initial_prompt=p.get("prompt") or None,
         temperature=p.get("temperature", 0.0),
+        condition_on_previous_text=p.get("context", True),
     )
     lines = []
     for s in segments:
@@ -256,10 +347,54 @@ def transcribe(audio, p, report):
     return {"lines": lines, "language": info.language}
 
 
-def apply_alignment(row, aligned, dictionary):
+def alignment_text(text):
+    """Keep a one-to-one index map to the original Traditional display text."""
+    if sys.platform != "win32":
+        return text
+    import ctypes
+
+    buf = ctypes.create_unicode_buffer(2 * len(text) + 2)
+    if ctypes.windll.kernel32.LCMapStringW(
+        0x0804, 0x02000000, text, -1, buf, len(buf)
+    ) and len(buf.value) == len(text):
+        return buf.value
+    return text
+
+
+def reconcile(row):
+    """Keep locked boundaries and repair conflicting fallback intervals."""
+    glyphs = [c for c in row["chars"] if not c["text"].isspace()]
+    left = row["start"]
+    first = 0
+    for index in range(len(glyphs) + 1):
+        if index < len(glyphs) and not glyphs[index]["locked"]:
+            continue
+        right = glyphs[index]["start"] if index < len(glyphs) else row["end"]
+        if right - left < index - first:
+            raise ValueError("Insufficient space between locked characters")
+        for j in range(first, index):
+            c = glyphs[j]
+            a = max(left, min(c["start"], right - (index - j)))
+            b = max(a + 1, min(c["end"], right - (index - j - 1)))
+            if (
+                j + 1 < index
+                and glyphs[j + 1]["source"] == "acoustic"
+                and c["source"] != "acoustic"
+            ):
+                b = max(a + 1, min(b, glyphs[j + 1]["start"]))
+            if (a, b) != (c["start"], c["end"]):
+                c.update(start=a, end=b, source="estimated", confidence=None)
+            left = b
+        if index < len(glyphs):
+            left = glyphs[index]["end"]
+            first = index + 1
+    return row
+
+
+def apply_alignment(row, aligned, dictionary, mapped=None):
     original = row["chars"]
     a = "".join(x["char"] for x in aligned)
-    b = row["text"]
+    b = mapped or row["text"]
     mapping = {
         j + k: i + k
         for i, j, n in SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks()
@@ -268,8 +403,9 @@ def apply_alignment(row, aligned, dictionary):
     offset = 0
     for c in original:
         idx = mapping.get(offset)
+        symbol = b[offset : offset + len(c["text"])]
         offset += len(c["text"])
-        if idx is None or c["locked"] or c["text"].lower() not in dictionary:
+        if idx is None or c["locked"] or symbol.lower() not in dictionary:
             continue
         item = aligned[idx]
         if "start" in item and "end" in item:
@@ -284,7 +420,7 @@ def apply_alignment(row, aligned, dictionary):
                     source="acoustic",
                     confidence=item.get("score"),
                 )
-    return row
+    return reconcile(row)
 
 
 def align(audio, p, report):
@@ -318,7 +454,7 @@ def align(audio, p, report):
         seg = {
             "start": row["start"] / 1e6,
             "end": row["end"] / 1e6,
-            "text": row["text"],
+            "text": alignment_text(row["text"]) if lang == "zh" else row["text"],
         }
         result = whisperx.align(
             [seg], model, meta, sound, device, return_char_alignments=True
@@ -327,6 +463,7 @@ def align(audio, p, report):
             row,
             [c for s in result["segments"] for c in s.get("chars") or []],
             meta["dictionary"],
+            seg["text"],
         )
         report({"line": k + 1, "total": len(rows)})
     return rows
@@ -374,23 +511,43 @@ def execute(cmd, p, report):
     if cmd == "provider":
         result = p["result"]
         lines = []
+        offset = p.get("offset", 0)
         for seg in result["segments"]:
+            if not seg["text"].strip():
+                continue
             words = [
                 {
                     "text": w["word"],
-                    "start": us(w["start"]),
-                    "end": us(w["end"]),
+                    "start": us(w["start"] + offset),
+                    "end": us(w["end"] + offset),
                     "source": "provider",
                 }
                 for w in result.get("words", [])
                 if seg["start"] <= w["start"] < seg["end"]
             ]
-            lines.append(line(seg["text"], us(seg["start"]), us(seg["end"]), words))
+            lines.append(
+                line(
+                    seg["text"],
+                    us(seg["start"] + offset),
+                    us(seg["end"] + offset),
+                    words,
+                )
+            )
         return lines
     if cmd == "status":
         return status()
     if cmd == "download":
-        return download(p["model"])
+        return download(p["model"], report)
+    if cmd in ("import_model", "remove_model"):
+        manage(cmd, p, report)
+        return status()
+    if cmd == "verify_model":
+        if p["model"] == "zh":
+            if digest(ZH / "pytorch_model.bin") != SHA:
+                raise ValueError("Mandarin checksum mismatch")
+        elif imported(p["model"], True) is None:
+            raise ValueError("No import manifest")
+        return status()
     if cmd == "line":
         return line(p["text"], p["start"], p["end"])
     if cmd == "pinyin":
@@ -415,14 +572,18 @@ def execute(cmd, p, report):
                 (
                     i
                     for i in range(cursor, len(rows))
-                    if ratio(rows[i]["text"], text) >= 65
+                    if ratio(
+                        alignment_text(rows[i]["text"]).replace(" ", ""),
+                        alignment_text(text).replace(" ", ""),
+                    )
+                    >= 65
                 ),
                 None,
             )
             if (
                 index is None
                 or rows[index]["locked"]
-                or any(c["locked"] for c in rows[index]["chars"])
+                or any(c["locked"] or c.get("pyLocked") for c in rows[index]["chars"])
             ):
                 unmatched.append(text)
                 continue

@@ -7,6 +7,8 @@ The Rust gateway uses chat completions with bearer authentication. The request c
 - [DeepSeek](https://api-docs.deepseek.com/) uses api.deepseek.com.
 - [Gemini's compatibility interface](https://ai.google.dev/gemini-api/docs/openai) uses generativelanguage.googleapis.com/v1beta/openai.
 - [OpenAI chat](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/) uses api.openai.com/v1.
-- The [file transcription guide](https://developers.openai.com/api/docs/guides/speech-to-text/) describes legacy whisper-1 timestamp parameters. This adapter requests MP3, verbose JSON and both word and segment timestamps. The documented legacy sunset is February 26, 2027. Some accounts may lack access. Audio exceeding the single request ceiling is rejected. Long-file chunking and replacement model support remain pending.
+- The [file transcription guide](https://developers.openai.com/api/docs/guides/speech-to-text/) describes legacy whisper-1 timestamp parameters. This adapter requests MP3, verbose JSON and both word and segment timestamps. The documented legacy sunset is February 26, 2027. Some accounts may lack access. The editor divides long audio into ten-minute MP3 requests. Each uncached chunk requires approval. Offsets restore project time. Check words across chunk boundaries manually. Successor model support and live testing remain open.
 
 Remove a key using the same provider and base URL. Review History & Usage after uncertain responses. No live provider credentials were used in development.
+
+Compatible credentials now have their own namespace. Check the HTTPS domain and re-enter the key if upgrading. Discovery is a model-list request. Every paid fallback needs separate consent. Automatic retry is restricted to eligible discovery failures.

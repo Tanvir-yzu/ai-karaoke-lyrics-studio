@@ -29,3 +29,9 @@ The package script stages the embeddable Python interpreter, pinned core package
 ## Native test
 
 Use a Windows machine with the Huihui SAPI voice, Chrome, cached Base and Mandarin alignment weights and optional AI dependencies. Run scripts/speech.ps1 and node scripts/night.mjs. Set STUDIO_SMOKE to 1 in the shell for npm.cmd run tauri dev. tests/native.ts exercises the actual APIs in a debug window. A pass indicator gives tested encoders and an MP4 path under .local. Set VITE_TEST_ENCODER to h264_nvenc for a hardware render. Clear both test variables before ordinary development. These tests generate media and use local disk cache. No provider is contacted.
+
+## Extended checks
+
+Run python -m pytest ai-engine tests/test_migration.py and node tests/sync.mjs from the repository root. The latter uses Chrome and staged FFmpeg. Set VITE_TEST_ENCODER to libx264,h264_nvenc,h264_qsv before starting Vite on a host that supports all three. Run python -X utf8 tests/installed.py --staged --cuda against the unpacked build resources. Omit --staged for the installed version. Prepare .local/audio.wav as stereo 44.1 kHz PCM from the speech fixture before profiling.
+
+For an authorized local MP4, python -X utf8 tests/song_local.py PATH evaluates cached Small CUDA, Mandarin CPU alignment and CPU separation. An optional second argument points to a private UTF-8 reference for Hanzi edit scoring and a vocal retry without previous context. Results stay under .local in a source-hash directory. Use a fresh directory for clean benchmarks. The optional debug test STUDIO_SMOKE=1 with STUDIO_SONG=1 loads .local/song.akls, saves and reopens the project in memory, checks playback at 18 seconds and renders. The test expects a project longer than 20 seconds and a supported encoder. Development tests can create copies under app media. Never commit personal fixtures.

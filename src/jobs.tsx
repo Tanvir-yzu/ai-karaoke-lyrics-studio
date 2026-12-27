@@ -1,0 +1,112 @@
+import { useState, useEffect } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { useStudio } from "./model";
+import { Button } from "./components/ui/button";
+type Job = {
+  id: string;
+  project: string;
+  kind: string;
+  state: string;
+  progress: string;
+  created: number;
+};
+let current = "",
+  last = "",
+  stamp = 0,
+  abort = false;
+const job = <T,>(action: string, data: unknown = {}) =>
+  invoke<T>("job", { action, data });
+export function pipeline() {
+  last = "";
+  abort = false;
+}
+export async function stopJob() {
+  abort = true;
+  if (current) await job("cancelling", { id: current });
+  await invoke("cancel");
+}
+export function progress(note: string) {
+  if (!current || abort || Date.now() - stamp < 400) return;
+  stamp = Date.now();
+  void job("progress", { id: current, note }).catch(console.error);
+}
+export async function stage<T>(
+  kind: string,
+  run: () => Promise<T>,
+  chain = false,
+) {
+  const project = useStudio.getState().p.id;
+  const id = await job<string>("enqueue", {
+    kind,
+    project,
+    dependency: chain ? last || null : null,
+  });
+  const next = (action: string) => job<boolean>(action, { id });
+  try {
+    while (!(await next("running"))) {
+      if (abort) throw Error("Cancelled");
+      await new Promise((r) => setTimeout(r, 180));
+    }
+    current = id;
+    if (abort) throw Error("Cancelled");
+    if (kind === "translate" || kind === "audio") await next("waiting");
+    const result = await run();
+    await next(abort ? "cancelled" : "completed");
+    if (chain) last = id;
+    return result;
+  } catch (e) {
+    await next(
+      abort || String(e).toLowerCase().includes("cancel")
+        ? "cancelled"
+        : "failed",
+    ).catch(console.error);
+    throw e;
+  } finally {
+    if (current === id) current = "";
+  }
+}
+export function Jobs({
+  retry,
+  fail,
+}: {
+  retry: (k: string) => void;
+  fail: (e: unknown) => void;
+}) {
+  const [items, set] = useState<Job[]>([]),
+    p = useStudio().p;
+  useEffect(() => {
+    job<Job[]>("list").then(set).catch(fail);
+  }, []);
+  return (
+    <details>
+      <summary>Processing history · {items.length}</summary>
+      <p>
+        Retry uses the open project and current settings. Completed cached steps
+        can be reused. Check provider usage before repeating a cloud action.
+      </p>
+      {items.map((j) => (
+        <div className="row card" key={j.id}>
+          <div className="grow">
+            {j.kind} · {j.state}
+            <small>
+              {new Date(j.created * 1000).toLocaleString()} {j.progress}
+            </small>
+          </div>
+          {j.project === p.id &&
+            ["failed", "interrupted", "cancelled"].includes(j.state) &&
+            [
+              "separate",
+              "transcribe",
+              "align",
+              "audio",
+              "translate",
+              "render",
+              "import",
+            ].includes(j.kind) && (
+              <Button onClick={() => retry(j.kind)}>Retry</Button>
+            )}
+        </div>
+      ))}
+    </details>
+  );
+}

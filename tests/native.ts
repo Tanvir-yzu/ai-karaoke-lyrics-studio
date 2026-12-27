@@ -1,3 +1,5 @@
+import { portable } from "../src/portable";
+import { mix } from "../src/Layers";
 import { invoke } from "@tauri-apps/api/core";
 import { useStudio, fresh, type Line, type Asset } from "../src/model";
 import { project, worker, render } from "../src/services";
@@ -82,10 +84,53 @@ async function main() {
     if (captions[i])
       l.translations = { Bengali: captions[i][0], English: captions[i][1] };
   });
-  const sample = { ...p, lines, transcript: transcript.lines };
+  const layer = {
+    asset: a.id,
+    kind: "audio" as const,
+    id: crypto.randomUUID(),
+    start: 0,
+    end: a.duration,
+    offset: 0,
+    visible: true,
+    volume: 90,
+    mute: false,
+    solo: false,
+    locked: false,
+    height: 40,
+    text: "",
+    x: 50,
+    y: 98,
+    scale: 64,
+  };
+  const sample = portable({
+    ...p,
+    lines,
+    transcript: transcript.lines,
+    layers: [
+      layer,
+      {
+        ...layer,
+        id: crypto.randomUUID(),
+        asset: "",
+        kind: "text",
+        text: "普通话 · Mandarin",
+      },
+    ],
+  });
+  const moved = portable(
+    await invoke("archive", { action: "exercise", data: sample }),
+  );
+  if (
+    moved.audio === p.audio ||
+    moved.layers[0].asset !== moved.audio ||
+    moved.lines.length !== lines.length
+  )
+    throw Error("Archive mismatch");
+  await invoke("mix", { asset: moved.audio, clips: mix(moved) });
+
   progress("Saving project");
-  await project("save", sample);
-  const restored = await project<typeof p>("open", { id: p.id });
+  await project("save", moved);
+  const restored = await project<typeof p>("open", { id: moved.id });
   if (
     JSON.stringify(restored.lines.map((x) => x.text)) !==
     JSON.stringify(lines.map((x) => x.text))
@@ -102,15 +147,35 @@ async function main() {
   if (audio.currentTime < 0.1) throw Error("Playback did not advance");
   progress("Testing encoders");
   const codecs = await invoke<string[]>("encoders");
-  const selected = import.meta.env.VITE_TEST_ENCODER || "libx264";
-  if (!codecs.includes(selected))
-    throw Error("Unavailable encoder " + selected);
-  const path = await render(
-    { ...restored, encoder: selected },
-    progress,
-    () => false,
-  );
-  progress("PASS " + codecs.join(" ") + " " + path);
+  audio.currentTime = 2.5;
+  await new Promise((r) => setTimeout(r, 200));
+  audio.playbackRate = 0.5;
+  await audio.play();
+  await new Promise((r) => setTimeout(r, 500));
+  audio.pause();
+  if (audio.currentTime < 2.6 || audio.currentTime > 3.2)
+    throw Error("Playback clock mismatch");
+  const results = [];
+  for (const selected of (import.meta.env.VITE_TEST_ENCODER || "libx264").split(
+    ",",
+  )) {
+    const started = performance.now();
+    if (!codecs.includes(selected))
+      throw Error("Unavailable encoder " + selected);
+    const path = await render(
+      { ...restored, encoder: selected },
+      progress,
+      () => false,
+    );
+    results.push(
+      selected +
+        " " +
+        ((performance.now() - started) / 1000).toFixed(1) +
+        " s " +
+        path.split("\\").at(-1),
+    );
+  }
+  progress("PASS " + results.join("\n"));
 }
 main().catch((e) => {
   progress("FAIL " + String(e));

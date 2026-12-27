@@ -19,9 +19,18 @@ fn ff(s: &Studio) -> Command {
     c.args(["-v", "error", "-nostdin", "-y"]);
     c
 }
+const FORMATS: &str =
+    "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,ogg,aac,flac,mp3,wav,avi,png_pipe,jpeg_pipe,webp_pipe";
 fn input(s: &Studio, path: &Path) -> Command {
     let mut c = ff(s);
-    c.args(["-protocol_whitelist", "file,pipe", "-i"]).arg(path);
+    c.args([
+        "-protocol_whitelist",
+        "file",
+        "-format_whitelist",
+        FORMATS,
+        "-i",
+    ])
+    .arg(path);
     c
 }
 async fn probe(s: &Studio, path: &Path) -> R<V> {
@@ -31,7 +40,9 @@ async fn probe(s: &Studio, path: &Path) -> R<V> {
             "-v",
             "error",
             "-protocol_whitelist",
-            "file,pipe",
+            "file",
+            "-format_whitelist",
+            FORMATS,
             "-of",
             "json",
             "-show_format",
@@ -41,13 +52,30 @@ async fn probe(s: &Studio, path: &Path) -> R<V> {
     .await?;
     serde_json::from_slice(&b).map_err(err)
 }
-pub async fn audio_upload(s: &Studio, path: &Path) -> R<Vec<u8>> {
-    if fs::metadata(path).map_err(err)?.len() > 540_000_000 {
-        return Err("Audio exceeds single request limit".into());
-    }
-    run(input(s, path).args([
-        "-ac", "1", "-ar", "16000", "-b:a", "64k", "-f", "mp3", "pipe:1",
-    ]))
+pub async fn duration(s: &Studio, path: &Path) -> R<f64> {
+    probe(s, path).await?["format"]["duration"]
+        .as_str()
+        .ok_or("Missing duration")?
+        .parse()
+        .map_err(err)
+}
+pub async fn audio_upload(s: &Studio, path: &Path, offset: u64) -> R<Vec<u8>> {
+    run(ff(s)
+        .args([
+            "-protocol_whitelist",
+            "file",
+            "-f",
+            "wav",
+            "-ss",
+            &offset.to_string(),
+            "-t",
+            "600",
+            "-i",
+        ])
+        .arg(path)
+        .args([
+            "-ac", "1", "-ar", "16000", "-b:a", "64k", "-f", "mp3", "pipe:1",
+        ]))
     .await
 }
 async fn convert(s: &Studio, path: &Path, dest: &Path, args: &[&str]) -> R<()> {
@@ -215,6 +243,8 @@ pub async fn encoders(s: State<'_, Studio>) -> R<Vec<String>> {
 }
 #[derive(serde::Deserialize)]
 pub struct Export {
+    #[serde(default)]
+    clips: Vec<mix::Clip>,
     asset: String,
     width: u32,
     height: u32,
@@ -230,7 +260,8 @@ pub struct Render {
     config: Export,
 }
 #[tauri::command]
-pub async fn begin(s: State<'_, Studio>, config: Export) -> R<bool> {
+pub async fn begin(s: State<'_, Studio>, mut config: Export) -> R<bool> {
+    let clips = std::mem::take(&mut config.clips);
     let c = &config;
     if !CODECS.contains(&c.encoder.as_str())
         || ![24, 25, 30, 60].contains(&c.fps)
@@ -241,7 +272,7 @@ pub async fn begin(s: State<'_, Studio>, config: Export) -> R<bool> {
     {
         return Err("Invalid preset".into());
     }
-    let audio = s.folder(&c.asset)?.join("audio.wav");
+    let audio = mix::mix(s.clone(), c.asset.clone(), clips).await?;
     if !audio.exists() {
         return Err("Missing audio".into());
     }
@@ -274,6 +305,10 @@ pub async fn begin(s: State<'_, Studio>, config: Export) -> R<bool> {
             "mjpeg",
             "-i",
             "pipe:0",
+            "-protocol_whitelist",
+            "file",
+            "-f",
+            "wav",
             "-i",
         ])
         .arg(audio)

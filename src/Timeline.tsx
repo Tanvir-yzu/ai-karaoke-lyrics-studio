@@ -1,3 +1,4 @@
+import { Layers } from "./Layers";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useRef, useState } from "react";
 import {
@@ -63,6 +64,7 @@ export function Timeline({
   fail: (e: unknown) => void;
 }) {
   const { p, edit, undo, redo, past, future } = useStudio(),
+    [layers, L] = useState(false),
     [zoom, Z] = useState(1),
     [view, V] = useState([0, 1]),
     tracks = useRef<HTMLDivElement>(null);
@@ -122,6 +124,9 @@ export function Timeline({
         <button title="Delete line" disabled={!selected} onClick={remove}>
           <Trash2 />
         </button>
+        <button onClick={() => L(!layers)}>
+          {layers ? "Main timeline" : "Layers · " + p.layers.length}
+        </button>
         <span className="grow" />
         <button title="Zoom out" onClick={() => Z(Math.max(1, zoom / 2))}>
           <ZoomOut />
@@ -137,119 +142,126 @@ export function Timeline({
           <ZoomIn />
         </button>
       </div>
-      <div className="lanes">
-        <div className="labels">
-          <div />
-          <div>
-            <button
-              title="Show video"
-              onClick={() =>
-                edit({ style: { ...p.style, showVideo: !p.style.showVideo } })
-              }
-            >
-              {p.style.showVideo ? <Eye /> : <EyeOff />}
-            </button>
-            <Film />
-            Video
+      {layers ? (
+        <Layers t={t} seek={seek} duration={duration} zoom={zoom} fail={fail} />
+      ) : (
+        <div className="lanes">
+          <div className="labels">
+            <div />
+            <div>
+              <button
+                title="Show video"
+                onClick={() =>
+                  edit({ style: { ...p.style, showVideo: !p.style.showVideo } })
+                }
+              >
+                {p.style.showVideo ? <Eye /> : <EyeOff />}
+              </button>
+              <Film />
+              Video
+            </div>
+            <div>
+              <button
+                title="Lock lyrics"
+                onClick={() => edit({ locked: !p.locked })}
+              >
+                {p.locked ? <Lock /> : <Unlock />}
+              </button>
+              <Type />
+              Lyrics
+            </div>
+            <div>
+              <Music />
+              Audio
+            </div>
           </div>
-          <div>
-            <button
-              title="Lock lyrics"
-              onClick={() => edit({ locked: !p.locked })}
-            >
-              {p.locked ? <Lock /> : <Unlock />}
-            </button>
-            <Type />
-            Lyrics
-          </div>
-          <div>
-            <Music />
-            Audio
-          </div>
-        </div>
-        <div
-          className="scroll"
-          onScroll={(e) => {
-            const x = e.currentTarget;
-            V([
-              x.scrollLeft / x.scrollWidth,
-              (x.scrollLeft + x.clientWidth) / x.scrollWidth,
-            ]);
-          }}
-        >
           <div
-            className="tracks"
-            style={{ width: zoom * 100 + "%" }}
-            ref={tracks}
-            onPointerDown={(e) => {
-              const r = tracks.current!.getBoundingClientRect();
-              const move = (x: number) =>
-                seek(((x - r.left) / r.width) * duration);
-              move(e.clientX);
-              document.onpointermove = (ev) => move(ev.clientX);
-              document.onpointerup = () => {
-                document.onpointermove = document.onpointerup = null;
-              };
+            className="scroll"
+            onScroll={(e) => {
+              const x = e.currentTarget;
+              V([
+                x.scrollLeft / x.scrollWidth,
+                (x.scrollLeft + x.clientWidth) / x.scrollWidth,
+              ]);
             }}
           >
-            <div className="ruler">
-              {Array.from(
-                { length: Math.ceil(duration / interval) },
-                (_, i) => (
-                  <span key={i} style={{ left: pct(i * interval) }}>
-                    {duration <= S
-                      ? ((i * interval) / S).toFixed(1) + "s"
-                      : clock(i * interval)}
-                  </span>
-                ),
-              )}
-            </div>
-            <div>
-              {v && (
-                <div
-                  className="film"
-                  style={{
-                    backgroundImage: 'url("' + convertFileSrc(v.thumb) + '")',
-                  }}
-                >
-                  {v.name}
-                </div>
-              )}
-            </div>
-            <div>
-              {p.lines
-                .filter(
-                  (l) =>
-                    zoom === 1 ||
-                    (l.end >= view[0] * duration &&
-                      l.start <= (view[0] + 1 / zoom) * duration),
-                )
-                .map((l) => (
+            <div
+              className="tracks"
+              style={{ width: zoom * 100 + "%" }}
+              ref={tracks}
+              onPointerDown={(e) => {
+                const r = tracks.current!.getBoundingClientRect();
+                const move = (x: number) =>
+                  seek(((x - r.left) / r.width) * duration);
+                move(e.clientX);
+                document.onpointermove = (ev) => move(ev.clientX);
+                document.onpointerup = () => {
+                  document.onpointermove = document.onpointerup = null;
+                };
+              }}
+            >
+              <div className="ruler">
+                {Array.from(
+                  { length: Math.ceil(duration / interval) },
+                  (_, i) => (
+                    <span key={i} style={{ left: pct(i * interval) }}>
+                      {duration <= S
+                        ? ((i * interval) / S).toFixed(1) + "s"
+                        : clock(i * interval)}
+                    </span>
+                  ),
+                )}
+              </div>
+              <div>
+                {v && (
                   <div
-                    className={
-                      "clip " + (selected?.id === l.id ? "chosen" : "")
-                    }
-                    key={l.id}
-                    style={{ left: pct(l.start), width: pct(l.end - l.start) }}
-                    onPointerDown={(e) => drag(e, l, "move")}
+                    className="film"
+                    style={{
+                      backgroundImage: 'url("' + convertFileSrc(v.thumb) + '")',
+                    }}
                   >
-                    <b onPointerDown={(e) => drag(e, l, "start")} />
-                    {l.text}
-                    <b onPointerDown={(e) => drag(e, l, "end")} />
+                    {v.name}
                   </div>
-                ))}
+                )}
+              </div>
+              <div>
+                {p.lines
+                  .filter(
+                    (l) =>
+                      zoom === 1 ||
+                      (l.end >= view[0] * duration &&
+                        l.start <= (view[0] + 1 / zoom) * duration),
+                  )
+                  .map((l) => (
+                    <div
+                      className={
+                        "clip " + (selected?.id === l.id ? "chosen" : "")
+                      }
+                      key={l.id}
+                      style={{
+                        left: pct(l.start),
+                        width: pct(l.end - l.start),
+                      }}
+                      onPointerDown={(e) => drag(e, l, "move")}
+                    >
+                      <b onPointerDown={(e) => drag(e, l, "start")} />
+                      {l.text}
+                      <b onPointerDown={(e) => drag(e, l, "end")} />
+                    </div>
+                  ))}
+              </div>
+              <div>
+                {a && (
+                  <div className="wave">
+                    <Wave peaks={a.peaks} />
+                  </div>
+                )}
+              </div>
+              <aside style={{ left: pct(t) }} />
             </div>
-            <div>
-              {a && (
-                <div className="wave">
-                  <Wave peaks={a.peaks} />
-                </div>
-              )}
-            </div>
-            <aside style={{ left: pct(t) }} />
           </div>
         </div>
-      </div>
+      )}
     </section>
   );
 }

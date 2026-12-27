@@ -1,37 +1,43 @@
-# Acceptance checklist · 0.1.1
+# Master specification audit · 0.2.0 development
 
-This is an evaluation build. A check applies only to the named evidence. Phase-level release acceptance remains open.
+Baseline 503366f was inspected and tagged before modification. MASTER_PROMPT.md preserves the supplied original brief. The table maps its numbered sections to evidence or remaining work. Verified refers to the named scope on this Windows PC. A row can contain several requirements at different stages.
 
-## Implemented and verified
+| Section | Classification | Evidence and limits |
+|---|---|---|
+| 1–2 Objective and development rules | Partially implemented | Existing Tauri application retained. Local operation exercised. Full acceptance and redistribution remain open. |
+| 3–5 Stack, architecture and layout | Partially implemented | Cargo.toml, package.json, worker.py and ARCHITECTURE.md. Existing module structure and per-request worker retained. |
+| 6 Dashboard | Partially implemented | Native dashboard, preview, sidebar, inspector and timeline exercised. See samples/verification.png. Exact visual parity and DPI matrix unverified. |
+| 7 Media and projects | Partially implemented | media.rs, archive.rs, portable.tsx. Native import, prepared media, round trip and saved layers verified. Cross-machine relink, all formats and history recovery pending. |
+| 8 Automatic generation | Partially implemented | main.tsx saves completed stages. jobs.tsx serializes processing. Live translation, cancellation at every step and exact restart replay outstanding. |
+| 9 Faster-Whisper | Implemented and verified | Base CPU and CUDA on speech, Small CUDA on the supplied song. See TEST_REPORT.md for recognition errors. |
+| 10 OpenAI transcription | Implemented but externally blocked | cloud.rs, main.tsx, worker.py provide timestamp handling, chunk offsets and caching. Account access and paid consent unavailable. Boundary reconciliation remains open. |
+| 11 Demucs | Implemented and verified | Actual CPU stems generated from speech and the supplied song. Separation quality unscored. |
+| 11 Vocal-only transcription quality | Failed verification | Severe repetitive decoding on one song. Local retry improved it. See SONG_TEST.md. |
+| 12 Acoustic alignment | Partially implemented | Verified CPU Mandarin and original-script retention. Mixed languages, GPU alignment and independent human onset labels outstanding. |
+| 13 Timing model | Partially implemented | model.ts and worker.py use microseconds, IDs, confidence, provenance and locks. Complete edit lineage and word consistency after arbitrary edits pending. |
+| 14 Karaoke | Implemented and verified | paint.ts and tests/sync.mjs verified character and Pinyin boundaries with repeats, sustain and silence. All effect permutations still need comparison. |
+| 15 Pinyin | Partially implemented | Phrase, grapheme and locking tests. Pronunciation populated on full song. Polyphone and contextual accuracy need independent review. |
+| 16 Provider integrations | Implemented but externally blocked | DeepSeek, Gemini, OpenAI and compatible chat adapters. Discovery found no built-in keys. No compatible endpoint or approval for content calls. |
+| 17–19 Languages, fallback and API management | Partially implemented | Inspector.tsx, cloud.rs and main.tsx implement selection, structure checks, cache and consent. Live multilingual output, model availability and failover unverified. |
+| 20 Credentials | Implemented and verified | Temporary Windows credential lifecycle and namespace checks passed. See SECURITY.md for residual risks. |
+| 21–22 Cost and reliability | Partially implemented | Usage.tsx, billing.rs and network.rs. Known-cost limits, history and safe discovery retries. Unknown charges and provider-specific live fault behavior remain. |
+| 23 Model manager | Partially implemented | Imported copies, checksums, default selection, revision display, file progress and device choices. Full shared-cache lifecycle, registry and interrupted transfer tests pending. |
+| 24 AI acceleration | Partially implemented | CPU INT8 and NVIDIA CUDA FP16 verified. GPU OOM retry, PyTorch GPU and other acceleration unverified. |
+| 25 Sidecar | Partially implemented | Isolated JSON protocol, lazy imports, cancellation and worker exit. Model reuse and process-tree guarantees outstanding. |
+| 26–27 Lyrics and timing editor | Partially implemented | Editor.tsx, timing.ts. Text, waveform, drag, taps, word and glyph edits, offsets, line loop, speed, stepping, re-estimation and locks. Full interactive regression and arbitrary subregions pending. |
+| 28–29 Templates and fonts | Partially implemented | Ten style presets, saved styles, import and export, gradient, text effects and positioned layers. Mandarin, Bengali and English spot checked. RTL and all preset ratios pending. |
+| 30 Timeline | Partially implemented | Timeline.tsx, Layers.tsx and mix.rs. Main clock and lyric edits plus one clip per extra lane. Independent Pinyin and translation lanes, multi-clip tracks and full main video editing are not implemented. |
+| 31–32 Preview and export | Partially implemented | Native play, pause, seek, resume at half speed and real 1080 × 1920 H.264/AAC output. Long video proxy drift and full format matrix remain. |
+| 33 Hardware encoding | Partially implemented | CPU, NVENC and Intel QSV verified. AMD AMF unverified. Hardware failure recovery needs fault testing. |
+| 34 SQLite | Implemented and verified | Version 2 adds jobs. Populated v1 migration preserves existing records. Projects remain JSON snapshots. |
+| 35–36 Jobs and cache | Partially implemented | SQLite queue and interrupted state recovery tested. Import substeps grouped. Durable input replay, general pause, eviction and multi-instance coordination outstanding. |
+| 37–40 Offline behavior, security, performance and errors | Partially implemented | Offline staged runtime and real local runs. See SECURITY.md, PERFORMANCE.md and NEXT_STEPS.md. |
+| 41–43 Automated, synchronization and video testing | Partially implemented | Unit, native and encoded-frame evidence in TEST_REPORT.md. Statistical singing evaluation and wider fixtures pending. |
+| 44–45 Installer and installation | Partially implemented | Unsigned development NSIS and staged runtime. New upgrade, clean VM, uninstall, license review and signing outstanding. |
+| 46–48 Roadmap, documentation and workflow | Partially implemented | DEVELOPMENT_PLAN.md, BUILD_GUIDE.md and NEXT_STEPS.md document verification and remaining work. |
+| 49 Acceptance | Partially implemented | Local speech and supplied song workflows exercised separately. Full chain with approved provider, clean install and independent reference remains open. |
+| 50 Production delivery | Partially implemented | Source, test build, documentation, offline sample and reports available. No stable release. |
 
-- [x] 0–1. Local toolchain, Rust compilation, strict React build, installed Windows 11 WebView2 window and dashboard inspection.
-- [x] 2. Native smoke harness imported a Unicode WAV and MP4, generated proxies, waveform and thumbnail, exercised SQLite save and reopen in memory, and advanced the media clock.
-- [x] 3–5. Versioned local worker, device inventory, cached Base inference on CPU and NVIDIA, Mandarin weights checked against metadata, WhisperX CPU character alignment, Pinyin and original text retention.
-- [x] 6. Optional CPU Demucs separation wrote both WAV outputs for generated speech using existing weights.
-- [x] 9–11. Test fixture reproduced three synchronized lines on the shared canvas. Native app exported H.264 through libx264 and NVENC. Playback, streams and a multilingual frame were checked.
-- [x] 12–14. Intel and NVIDIA short test encodes, automated checks, NSIS installation and upgrade on this development machine. Bundled Python, FFprobe, optional dependencies and local inference were exercised separately.
+## Not implemented
 
-## Implemented but externally blocked
-
-- [ ] 7–8. Backend keyring and provider paths are present. Live connection, translation, costs and OpenAI audio upload have no provider credentials or authorization for paid requests. No provider success is claimed.
-- [ ] Authentic Chinese singing and noisy accompaniment were not supplied. The demo uses synthetic speech and two hand-authored translation tracks.
-- [ ] No signing credentials, clean VM, Windows 10 or AMD hardware were available. PyTorch CUDA needs a compatible GPU build.
-
-## Partially implemented
-
-- [ ] 1–2. Project navigation, snapshots, recovery, recent list, resizable left pane and media assignment exist. Recovery, key management and all menu states need UI regression tests.
-- [ ] 3–6. Model download, verification and selection cover a limited registry. No wizard, custom root, delete, full integrity repair or persistent resume manager. Matching is greedy. Models reload per process. Separation uses one architecture.
-- [ ] 7–8. Per-request confirmation, validated ordered rows, cache and usage history exist. Single-file OpenAI adapter only. No automated fallback order, long audio splitting, billing analytics or robust retries.
-- [ ] 9–10. Editing covers lines and glyphs, taps, locks, retiming, splitting, undo and redo. Only lyric clips are draggable. Video loops and audio sets duration. Some overlaps and complex scripts require review. TXT and LRC input, SRT, TXT, LRC, ASS and JSON output. Templates are local presets.
-- [ ] 11–12. Single export with frame progress, cancellation and validation. CPU and GPU choices require manual selection. ASS export is separate from the custom renderer. Full editor performance and one-frame equivalence are unmeasured.
-- [ ] 13–14. Focused Rust, Python and frontend tests and one native workflow exist. The security audit, distribution licenses and clean-install matrix are unfinished.
-
-## Pending
-
-- [ ] Portable project archives, automatic media relinking, cache limits and eviction, durable job queue and recovery, transactional process-tree cancellation.
-- [ ] Arbitrary media editing, layered tracks, merge, glossary, full subtitle round trips, independently timed words, advanced text effects, custom canvas sizes, overlay and template import.
-- [ ] Full annotated synchronization and acoustic error measurements, multilingual regression suite, accessibility audit, comprehensive benchmarks, provider failure injection, signed updates, clean installation and removal tests.
-
-## Failed verification
-
-- [ ] Initial PyAV 19 inference and missing cuBLAS were reproduced and corrected with pinned versions. Rechecks passed. AMD AMF did not pass the encoder probe on this machine. No failed hardware path is offered as verified.
+No multi-clip independent language tracks, persistent reusable inference pool, full cache lifecycle manager, or automatic resumption of arbitrary in-flight inference. Cloud work must retain per-request authorization. A signed release and clean-host certificate are pending.

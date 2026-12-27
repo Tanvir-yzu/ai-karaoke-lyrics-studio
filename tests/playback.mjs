@@ -9,30 +9,37 @@ try {
       .href,
   );
   console.log(
-    await page.evaluate(async () => {
-      const v = document.querySelector("video");
-      v.muted = true;
-      v.currentTime = 0;
-      await v.play();
-      await new Promise((ok, fail) => {
-        v.onended = ok;
-        v.onerror = fail;
-        setTimeout(() => fail(Error("Playback timed out")), 20000);
-      });
-      const stats = v.getVideoPlaybackQuality();
-      if (
-        !v.ended ||
-        stats.totalVideoFrames < 290 ||
-        v.videoWidth !== 1080 ||
-        v.videoHeight !== 1920
-      )
-        throw Error("Incomplete playback");
-      return {
-        duration: v.duration,
-        frames: stats.totalVideoFrames,
-        dropped: stats.droppedVideoFrames,
-      };
-    }),
+    await page.evaluate(
+      async (speed) => {
+        const v = document.querySelector("video");
+        v.muted = true;
+        v.playbackRate = speed;
+        v.currentTime = 0;
+        await v.play();
+        await new Promise((ok, fail) => {
+          v.onended = ok;
+          v.onerror = fail;
+          setTimeout(
+            () => fail(Error("Playback timed out")),
+            20000 + (1000 * v.duration) / speed,
+          );
+        });
+        const stats = v.getVideoPlaybackQuality();
+        if (
+          !v.ended ||
+          stats.totalVideoFrames < 290 ||
+          v.videoWidth !== 1080 ||
+          v.videoHeight !== 1920
+        )
+          throw Error("Incomplete playback");
+        return {
+          duration: v.duration,
+          frames: stats.totalVideoFrames,
+          dropped: stats.droppedVideoFrames,
+        };
+      },
+      Number(process.argv[3] || 1),
+    ),
   );
 } finally {
   await browser.close();

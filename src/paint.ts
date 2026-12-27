@@ -12,6 +12,7 @@ export function paint(
   t: number,
   media?: HTMLVideoElement | HTMLImageElement | null,
   safe = false,
+  sources?: import("./Layers").MediaMap,
 ) {
   const ctx = canvas.getContext("2d")!,
     s = p.style,
@@ -22,7 +23,10 @@ export function paint(
     duration = p.assets.find((a) => a.id === p.audio)?.duration || 1;
   ctx.save();
   ctx.scale(canvas.width / w, canvas.height / h);
-  ctx.fillStyle = s.background;
+  const gradient = ctx.createLinearGradient(0, 0, w, h);
+  gradient.addColorStop(0, s.background);
+  gradient.addColorStop(1, s.gradientEnd);
+  ctx.fillStyle = s.gradient ? gradient : s.background;
   ctx.fillRect(0, 0, w, h);
   const box = (x: number, y: number, b: number, d: number, r: number) => {
     ctx.beginPath();
@@ -38,8 +42,39 @@ export function paint(
   };
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
+  function layer(
+    source: HTMLVideoElement | HTMLImageElement | undefined,
+    x = 50,
+    y = 50,
+    scale = 100,
+    cover = false,
+  ) {
+    if (!source) return;
+    const iw = "videoWidth" in source ? source.videoWidth : source.naturalWidth,
+      ih = "videoHeight" in source ? source.videoHeight : source.naturalHeight;
+    if (!iw || !ih || ("readyState" in source && source.readyState < 2)) return;
+    const k =
+      ((cover ? Math.max(w / iw, h / ih) : Math.min(w / iw, h / ih)) * scale) /
+      100;
+    ctx.drawImage(
+      source,
+      (w * x) / 100 - (iw * k) / 2,
+      (h * y) / 100 - (ih * k) / 2,
+      iw * k,
+      ih * k,
+    );
+  }
+  const layers = p.layers.filter((l) => l.visible && active(l, t));
+  for (const l of layers)
+    if (l.kind === "background")
+      layer(sources?.get(l.id), l.x, l.y, l.scale, true);
+  if (s.full && s.showVideo) {
+    layer(media || undefined, 50, 50, 100, true);
+    ctx.fillStyle = "#0005";
+    ctx.fillRect(0, 0, w, h);
+  }
   const vh = s.showVideo ? (h * s.videoHeight) / 100 : 0;
-  if (vh) {
+  if (vh && !s.full) {
     ctx.save();
     box(m, m, w - 2 * m, vh, s.radius * u);
     ctx.clip();
@@ -65,7 +100,7 @@ export function paint(
       ctx.drawImage(
         media,
         (w - iw * scale) / 2,
-        m + (vh - ih * scale) / 2,
+        m + ((vh - ih * scale) * s.videoY) / 100,
         iw * scale,
         ih * scale,
       );
@@ -114,14 +149,22 @@ export function paint(
     i++
   ) {
     const l = p.lines[i],
-      y = top + slot * (i - pos + 0.5),
+      y = top + slot * (i - pos + s.textY / 100),
       on = active(l, t);
     const tr = s.translations
       ? p.targets.map((k) => l.translations[k]).filter(Boolean)
       : [];
-    const size = Math.min(s.size * u, slot / (2.6 + tr.length * 0.78));
+    const size = Math.max(
+      1,
+      Math.min(s.size * u, (slot - s.lineGap * u) / (2.6 + tr.length * 0.78)),
+    );
     ctx.save();
     ctx.translate(w / 2, y);
+    if (s.shadow) {
+      ctx.shadowBlur = s.shadow * u;
+      ctx.shadowColor = "#0009";
+      ctx.shadowOffsetY = s.shadow * u * 0.25;
+    }
     const widths = l.chars.map((c) => {
       font(size, true);
       const a = ctx.measureText(c.text).width;
@@ -150,7 +193,20 @@ export function paint(
         b = widths[j],
         center = x + b / 2;
       const normal = on ? s.text : s.upcoming,
-        color = hot ? s.active : done ? s.completed : normal;
+        color = hot
+          ? s.mode === "Fade"
+            ? blend(
+                normal,
+                s.active,
+                clamp(
+                  (t - timing.start) /
+                    Math.min(120000, (timing.end - timing.start) / 2),
+                ),
+              )
+            : s.active
+          : done
+            ? s.completed
+            : normal;
       ctx.save();
       if (hot && s.mode === "Box") {
         ctx.fillStyle = s.active;
@@ -178,6 +234,12 @@ export function paint(
             : hot && s.mode === "Fill"
               ? normal
               : color;
+        if (s.outline || (hot && s.mode === "Outline")) {
+          ctx.strokeStyle = hot && s.mode === "Outline" ? s.active : "#111111";
+          ctx.lineWidth = (s.outline || 5) * u;
+          ctx.strokeText(c.text, center, baseline);
+          if (hot && s.mode === "Outline") ctx.fillStyle = normal;
+        }
         ctx.fillText(c.text, center, baseline);
         if (hot && s.mode === "Fill") {
           ctx.beginPath();
@@ -209,6 +271,17 @@ export function paint(
     ctx.fillStyle = s.active;
     ctx.fillRect(0, h - 9 * u, w * clamp(t / duration), 9 * u);
   }
+  for (const l of layers) {
+    if (l.kind === "text") {
+      ctx.save();
+      font((50 * u * l.scale) / 100, true);
+      ctx.fillStyle = s.text;
+      ctx.fillText(l.text, (w * l.x) / 100, (h * l.y) / 100, w - 2 * m);
+      ctx.restore();
+    }
+    if (l.kind === "image" || l.kind === "video")
+      layer(sources?.get(l.id), l.x, l.y, l.scale);
+  }
   if (safe) {
     ctx.setLineDash([12 * u, 8 * u]);
     ctx.strokeStyle = "#fb527f";
@@ -219,3 +292,17 @@ export function paint(
 }
 export const frameTime = (frame: number, fps: number) =>
   Math.round((frame * S) / fps);
+function blend(a: string, b: string, t: number) {
+  return (
+    "rgb(" +
+    [1, 3, 5]
+      .map((k) =>
+        Math.round(
+          parseInt(a.slice(k, k + 2), 16) * (1 - t) +
+            parseInt(b.slice(k, k + 2), 16) * t,
+        ),
+      )
+      .join(",") +
+    ")"
+  );
+}

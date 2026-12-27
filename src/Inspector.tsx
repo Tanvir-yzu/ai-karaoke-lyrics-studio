@@ -106,6 +106,9 @@ export function Api({ fail }: { fail: (e: unknown) => void }) {
     try {
       const data = { provider, base, model };
       if (action === "save") {
+        const checked = await gateway<string>("validate", data);
+        if (key && model.includes(key))
+          throw Error("Do not enter credentials in a model ID");
         if (key) {
           await gateway("save", data, key);
           K("");
@@ -113,7 +116,7 @@ export function Api({ fail }: { fail: (e: unknown) => void }) {
         }
         localStorage.setItem(provider + "Model", model);
         if (provider === "Compatible")
-          localStorage.setItem("CompatibleBase", base);
+          localStorage.setItem("CompatibleBase", checked);
         D((x) => x + " · Settings saved");
       } else if (action === "remove") {
         if (confirm("Remove saved credential?")) {
@@ -181,6 +184,9 @@ export function Api({ fail }: { fail: (e: unknown) => void }) {
       <div className="row">
         <B onClick={() => act("save")}>Save</B>
         <B onClick={() => act("test")}>Test connection</B>
+        {status === "Testing…" && (
+          <B onClick={() => invoke("cancel").catch(fail)}>Cancel</B>
+        )}
         <B onClick={() => act("remove")}>Remove key</B>
       </div>
       <p>
@@ -191,6 +197,9 @@ export function Api({ fail }: { fail: (e: unknown) => void }) {
   );
 }
 export function ModelPage({ run }: { run: Run }) {
+  const [preferred, setPreferred] = useState(
+    localStorage.getItem("defaultModel") || "base",
+  );
   const [status, D] = useState<Status>(),
     { p, edit } = useStudio();
   useEffect(() => {
@@ -256,19 +265,23 @@ export function ModelPage({ run }: { run: Run }) {
             </B>
           )}
           <p>
-            Start with multilingual Base on CPU. Larger models use more memory
-            and may improve recognition.
+            Import only trusted model folders. Choose a model folder, then
+            storage for a private copy. Imports override the matching shared
+            model. Start with multilingual Base on CPU. Larger models use more
+            memory and may improve recognition.
           </p>
           {[...models, "zh"].map((m) => {
             const found = status.models[m],
               zh = m === "zh";
             return (
-              <div className="row card" key={m}>
+              <div className="row card" style={{ flexWrap: "wrap" }} key={m}>
                 <div className="grow" title={found?.path}>
                   <strong>{zh ? "WhisperX · Mandarin" : m}</strong>
                   <small>
                     {found
-                      ? (found.bytes / 1e6).toFixed(1) + " MB on disk"
+                      ? (found.bytes / 1e6).toFixed(1) +
+                        " MB · " +
+                        found.revision.slice(0, 12)
                       : zh && status.zh
                         ? "Weights present"
                         : "Not installed"}
@@ -279,22 +292,62 @@ export function ModelPage({ run }: { run: Run }) {
                     {p.model === m ? "Selected" : "Select"}
                   </B>
                 )}
-                <B
-                  onClick={() => {
-                    if (
-                      confirm(
-                        "Fetch and verify " +
-                          m +
-                          " weights from Hugging Face? This can use several GB.",
+                {!zh && found && (
+                  <B
+                    onClick={() => {
+                      localStorage.setItem("defaultModel", m);
+                      setPreferred(m);
+                    }}
+                  >
+                    {m === preferred ? "Default" : "Make default"}
+                  </B>
+                )}
+                {!zh && (
+                  <B
+                    onClick={() =>
+                      run("Managing " + m, async () =>
+                        D(
+                          await worker(
+                            found?.managed ? "remove_model" : "import_model",
+                            { model: m },
+                          ),
+                        ),
                       )
-                    )
-                      run("Downloading " + m, async () =>
-                        D(await worker("download", { model: m })),
-                      );
-                  }}
-                >
-                  {found || (zh && status.zh) ? "Verify online" : "Download"}
-                </B>
+                    }
+                  >
+                    {found?.managed ? "Remove copy" : "Import"}
+                  </B>
+                )}
+                {(found?.managed || (zh && status.zh)) && (
+                  <B
+                    onClick={() =>
+                      run("Checking " + m, async () => {
+                        D(await worker("verify_model", { model: m }));
+                        alert("Checksum verified");
+                      })
+                    }
+                  >
+                    Verify offline
+                  </B>
+                )}
+                {!found?.managed && (
+                  <B
+                    onClick={() => {
+                      if (
+                        confirm(
+                          "Fetch and verify " +
+                            m +
+                            " weights from Hugging Face? This can use several GB.",
+                        )
+                      )
+                        run("Downloading " + m, async () =>
+                          D(await worker("download", { model: m })),
+                        );
+                    }}
+                  >
+                    {found || (zh && status.zh) ? "Verify online" : "Download"}
+                  </B>
+                )}
               </div>
             );
           })}
@@ -306,6 +359,7 @@ export function ModelPage({ run }: { run: Run }) {
   );
 }
 export type Run = (label: string, f: () => Promise<void>) => void;
+import { parseStyle } from "./portable";
 export function Templates({ close }: { close: () => void }) {
   const { p, edit } = useStudio();
   const [custom, C] = useState<Record<string, Style>>(
@@ -340,7 +394,7 @@ export function Templates({ close }: { close: () => void }) {
       mode: "Underline",
     },
     "Modern Language Learning": { background: "#dceefe", active: "#57b4ff" },
-    "Music Video": { ...dark, videoHeight: 73, rows: 1 },
+    "Fullscreen Music Video": { ...dark, full: true, videoHeight: 73, rows: 1 },
     "Bilingual Subtitles": { ...dark, pinyin: false, rows: 2, mode: "Line" },
     "Trilingual Subtitles": { rows: 2, videoHeight: 48 },
     "Social Media Lyrics": {
@@ -353,6 +407,34 @@ export function Templates({ close }: { close: () => void }) {
   };
   return (
     <div className="stack">
+      <B
+        onClick={() =>
+          invoke("write_lyrics", {
+            ext: "json",
+            content: JSON.stringify(p.style, null, 2),
+          }).catch((e) => alert(String(e)))
+        }
+      >
+        Export style JSON
+      </B>
+      <label>
+        Import style
+        <input
+          type="file"
+          accept=".json"
+          onChange={async (e) => {
+            const f = e.target.files?.[0];
+            if (!f) return;
+            try {
+              if (f.size > 65536) throw Error("Style too large");
+              edit({ style: parseStyle(JSON.parse(await f.text())) });
+              close();
+            } catch (e) {
+              alert(String(e).slice(0, 300));
+            }
+          }}
+        />
+      </label>
       {Object.entries(options).map(([name, s]) => (
         <B
           key={name}
@@ -597,6 +679,20 @@ export function Inspector({
             </div>
             <details>
               <summary>More styles · {p.mode}</summary>
+              <label>
+                Fallback with confirmation
+                <select
+                  value={p.fallback || ""}
+                  onChange={(e) => edit({ fallback: e.target.value })}
+                >
+                  <option value="">Off</option>
+                  {providers
+                    .filter((x) => x !== p.provider)
+                    .map((x) => (
+                      <option key={x}>{x}</option>
+                    ))}
+                </select>
+              </label>
               {choose("mode", [
                 "Natural",
                 "Literal",
@@ -800,6 +896,8 @@ export function Inspector({
                   "Fill",
                   "Underline",
                   "Glow",
+                  "Outline",
+                  "Fade",
                   "Line",
                   "Word",
                 ].map((x) => (
@@ -828,6 +926,16 @@ export function Inspector({
         {tab === "Layout" && (
           <>
             {check("showVideo", "Video panel")}
+            {check("full", "Fullscreen visual")}
+            {check("gradient", "Gradient background")}
+            <label>
+              Gradient end
+              <input
+                type="color"
+                value={s.gradientEnd}
+                onChange={(e) => style({ gradientEnd: e.target.value })}
+              />
+            </label>
             {(
               [
                 ["margin", 0, 100],
@@ -837,6 +945,11 @@ export function Inspector({
                 ["radius", 0, 120],
                 ["videoHeight", 15, 75],
                 ["scroll", 0, 1500],
+                ["shadow", 0, 30],
+                ["outline", 0, 10],
+                ["lineGap", 0, 100],
+                ["textY", 0, 100],
+                ["videoY", 0, 100],
               ] as const
             ).map(([k, min, max]) => (
               <label key={k}>

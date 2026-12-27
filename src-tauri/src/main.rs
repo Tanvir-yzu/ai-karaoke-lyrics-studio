@@ -1,6 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod archive;
+mod billing;
 mod cloud;
+mod jobs;
 mod media;
+mod mix;
+mod network;
 use rusqlite::{params, Connection};
 use serde_json::{json, Value as V};
 use std::{
@@ -28,6 +33,9 @@ fn hash(input: impl AsRef<[u8]>) -> String {
     format!("{:x}", Sha256::digest(input))
 }
 struct Studio {
+    cloud_stop: tokio::sync::Notify,
+    mix_slot: tokio::sync::Mutex<()>,
+    cloud_slot: tokio::sync::Mutex<()>,
     root: PathBuf,
     resources: PathBuf,
     db: Mutex<Connection>,
@@ -89,8 +97,23 @@ impl Studio {
     }
 }
 fn migrate(db: &Connection) -> R<()> {
-    db.execute_batch(include_str!("../migrations/001.sql"))
-        .map_err(err)
+    let version: i64 = db
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .map_err(err)?;
+    if version > 2 {
+        return Err("Database requires a newer version".into());
+    }
+    db.execute_batch("PRAGMA journal_mode=WAL;PRAGMA foreign_keys=ON;")
+        .map_err(err)?;
+    if version < 1 {
+        db.execute_batch(include_str!("../migrations/001.sql"))
+            .map_err(err)?
+    }
+    if version < 2 {
+        db.execute_batch(include_str!("../migrations/002.sql"))
+            .map_err(err)?
+    }
+    jobs::recover(db)
 }
 #[tauri::command]
 fn project(s: State<Studio>, action: String, data: V) -> R<V> {
@@ -98,7 +121,7 @@ fn project(s: State<Studio>, action: String, data: V) -> R<V> {
     let key = data["id"].as_str().unwrap_or("");
     match action.as_str() {
         "list" | "history" | "revisions" => {
-            let sql=match action.as_str(){"list"=>"SELECT json_object('id',id,'name',name,'updated',updated) FROM projects WHERE ? IS NOT NULL ORDER BY updated DESC,rowid DESC","history"=>"SELECT json_object('kind',kind,'detail',json(detail),'created',created) FROM history WHERE ? IS NOT NULL ORDER BY rowid DESC LIMIT 500",_=>"SELECT data FROM revisions WHERE id=? ORDER BY rowid DESC LIMIT 10"};
+            let sql=match action.as_str(){"list"=>"SELECT json_object('id',id,'name',name,'updated',updated) FROM projects WHERE ? IS NOT NULL ORDER BY updated DESC,rowid DESC","history"=>"SELECT json_object('kind',kind,'detail',json(detail),'created',created) FROM history WHERE ? IS NOT NULL ORDER BY rowid DESC",_=>"SELECT data FROM revisions WHERE id=? ORDER BY rowid DESC LIMIT 10"};
             let mut stmt = db.prepare(sql).map_err(err)?;
             let values = stmt
                 .query_map([key], |r| r.get::<_, String>(0))
@@ -142,6 +165,7 @@ fn project(s: State<Studio>, action: String, data: V) -> R<V> {
 }
 #[tauri::command]
 fn cancel(s: State<Studio>) -> R<()> {
+    s.cloud_stop.notify_waiters();
     if let Some(tx) = s.cancel.lock().map_err(err)?.take() {
         let _ = tx.send(());
     }
@@ -160,6 +184,9 @@ async fn worker(app: AppHandle, s: State<'_, Studio>, command: String, mut param
             | "status"
             | "install"
             | "download"
+            | "import_model"
+            | "remove_model"
+            | "verify_model"
             | "separate"
     ) {
         return Err("Unknown command".into());
@@ -181,12 +208,45 @@ async fn worker(app: AppHandle, s: State<'_, Studio>, command: String, mut param
         }
         params["audio"] = json!(audio);
     }
+    if command == "import_model" {
+        for (key, title) in [
+            ("source", "Select trusted CTranslate2 model folder"),
+            ("destination", "Choose storage for the managed copy"),
+        ] {
+            let dir = rfd::AsyncFileDialog::new()
+                .set_title(title)
+                .pick_folder()
+                .await
+                .ok_or("Cancelled")?;
+            params[key] = json!(dir.path());
+        }
+    }
+    if command == "remove_model"
+        && rfd::AsyncMessageDialog::new()
+            .set_title("Remove imported model")
+            .set_description(format!(
+                "Delete the managed copy for {}? The original folder will be preserved.",
+                params["model"]
+            ))
+            .set_buttons(rfd::MessageButtons::YesNo)
+            .show()
+            .await
+            != rfd::MessageDialogResult::Yes
+    {
+        return Err("Cancelled".into());
+    }
     let revision = params["model"]
         .as_str()
         .filter(|m| m.len() < 40 && m.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
-        .and_then(|m| fs::read_to_string(s.root.join("models").join(format!("{m}.revision"))).ok())
+        .and_then(|m| {
+            let folder = s.root.join("models");
+            fs::read_to_string(folder.join(format!("{m}.local")))
+                .or_else(|_| fs::read_to_string(folder.join(format!("{m}.revision"))))
+                .ok()
+        })
         .unwrap_or_default();
-    let key = hash(format!("v3/{command}/{revision}/{params}"));
+    let version = if command == "align" { "v4" } else { "v3" };
+    let key = hash(format!("{version}/{command}/{revision}/{params}"));
     let cache = matches!(command.as_str(), "transcribe" | "align" | "pinyin");
     if cache {
         if let Some(result) = s.cached(&key)? {
@@ -216,7 +276,17 @@ async fn worker(app: AppHandle, s: State<'_, Studio>, command: String, mut param
         let job = id();
         let payload = json!({"version":1,"id":job,"job":job,"command":command,"params":params});
         let mut c = Command::new(py);
-        c.env("HF_HUB_DISABLE_TELEMETRY", "1")
+        for key in [
+            "OPENAI_API_KEY",
+            "GEMINI_API_KEY",
+            "GOOGLE_API_KEY",
+            "DEEPSEEK_API_KEY",
+            "HF_TOKEN",
+        ] {
+            c.env_remove(key);
+        }
+        c.env("HF_HUB_DISABLE_IMPLICIT_TOKEN", "1")
+            .env("HF_HUB_DISABLE_TELEMETRY", "1")
             .env("DO_NOT_TRACK", "1")
             .creation_flags(0x08000000)
             .kill_on_drop(true)
@@ -271,7 +341,9 @@ async fn worker(app: AppHandle, s: State<'_, Studio>, command: String, mut param
 }
 #[tauri::command]
 async fn write_lyrics(ext: String, content: String) -> R<()> {
-    if !["lrc", "txt", "ass", "json", "srt"].contains(&ext.as_str()) || content.len() > 32000000 {
+    if !["lrc", "txt", "ass", "json", "csv", "srt"].contains(&ext.as_str())
+        || content.len() > 32000000
+    {
         return Err("Invalid subtitles".into());
     }
     if let Some(file) = rfd::AsyncFileDialog::new()
@@ -318,6 +390,9 @@ fn main() {
             migrate(&db).map_err(std::io::Error::other)?;
             app.manage(Studio {
                 root,
+                cloud_stop: Default::default(),
+                mix_slot: Default::default(),
+                cloud_slot: Default::default(),
                 resources: app.path().resource_dir()?,
                 db: Mutex::new(db),
                 render: Default::default(),
@@ -329,8 +404,15 @@ fn main() {
         .on_page_load(|w, p| {
             #[cfg(debug_assertions)]
             if smoke().is_some() && p.event() == tauri::webview::PageLoadEvent::Finished {
-                w.eval("import('/tests/native.ts').catch(e=>document.body.innerText=String(e))")
-                    .expect("smoke");
+                let test = if std::env::var("STUDIO_SONG").as_deref() == Ok("1") {
+                    "song-native"
+                } else {
+                    "native"
+                };
+                w.eval(format!(
+                    "import('/tests/{test}.ts').catch(e=>document.body.innerText=String(e))"
+                ))
+                .expect("smoke");
             }
             let _ = (w, p);
         })
@@ -348,10 +430,14 @@ fn main() {
             worker,
             cancel,
             media::import_media,
+            mix::mix,
             media::begin,
             media::frame,
             media::finish,
             media::encoders,
+            jobs::job,
+            archive::archive,
+            billing::budget,
             cloud::gateway
         ])
         .run(tauri::generate_context!())
@@ -368,7 +454,7 @@ mod tests {
         assert_eq!(
             db.query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
                 .unwrap(),
-            1
+            2
         )
     }
 }

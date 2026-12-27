@@ -1,5 +1,18 @@
-# Security review
+# Security review · 0.2 development build
 
-Trusted boundaries are the application binary, local account, Python dependencies, FFmpeg, model sources and explicitly chosen service endpoints. The main webview has restricted Tauri window permissions and asset access scoped to app media. Commands pass argument vectors to processes. Native dialogs select output locations. Credential targets derive from the provider base URL. The HTTP client disables redirects and requests native confirmation before cloud traffic.
+This local code review and targeted test pass cover the desktop client, native IPC, sidecar and provider boundary. Use trusted local files, weights and endpoints. This build is unsigned and has no independent security certification.
 
-Remaining review items include hostile media and playlists, DNS resolution of compatible hosts, response-size limits, project schema validation, dependency provenance, installer signing and reliable descendant termination. Restrict use to trusted files and providers. This is an unsigned development build. No updaters, remote project imports or telemetry endpoints have been configured.
+## Findings and controls
+
+- Compatible endpoints could share a credential namespace with built-in services. cloud.rs separates compatible credentials and rejects built-in service hosts for custom bases. Built-in credential identifiers remain available. Re-enter compatible keys after checking the exact URL. Legacy custom entries may remain in Windows Credential Manager.
+- The API form masks keys. Saving and deleting use native credential calls. Temporary credential creation, replacement, isolation and deletion were exercised. The WebView holds input in memory during entry. Only enter keys into that field. Free text such as model names, lyrics, prompts or filenames can be saved.
+- network.rs requires HTTPS, disables redirects, validates public DNS answers for custom hosts, pins those answers per client, disables custom proxies, limits responses, checks for a bearer echo and returns bounded errors. History extracts numerical usage. Uploads require a native confirmation. GET discovery has limited retries. A cancelled POST could still be billed.
+- Portable files use predefined member names, bounded lengths, fresh directories and SHA-256 checks. Rust rejects sensitive field names recursively. Zod filters composition and template fields, ranges and media references. Archive tests include tampering and traversal. Content checksums offer no publisher authentication. Imported media and local SQLite content are unencrypted.
+- Fixed argument vectors, scoped assets, native file selection and a worker command list reduce IPC exposure. FFprobe and import use local files and a demuxer allowlist. Mix, cloud conversion and export use WAV input for prepared audio. The sidecar runs isolated Python and removes common provider key variables and implicit Hugging Face authorization. The subprocess environment is not a sandbox.
+- Imported copies use generated folders, fixed names, size limits and recorded digests. Removal requires native confirmation and checks directory contents first. A digest of a local copy cannot establish its publisher. Use trusted CTranslate2 sources. Shared caches are left untouched.
+
+## Evidence and unresolved risks
+
+Rust tests exercise network policy, endpoint validation, retry decisions, malformed output, temporary OS credentials, migration, scheduling and archive checks. Frontend tests exercise credential exclusion and CSV formulas. Python tests check tamper detection and preservation of import sources. npm audit reported zero advisories in this run.
+
+Remaining work includes adversarial parser tests in isolation, resource limits for pathological inputs, transaction cleanup after invalid imports or cancelled model copies, junction and filesystem race review, cross-instance queue ownership, child-process tree cleanup, full Rust and Python dependency audits, package provenance, signing, and live error redaction checks. Do not process untrusted archives or distribute commercially until these reviews and redistribution checks are complete.
