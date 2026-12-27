@@ -1,0 +1,31 @@
+# Windows build
+
+Use PowerShell in the repository root. Install the MSVC C++ build tools and Windows SDK, Rust stable MSVC, WebView2, Node 24, Python 3.12 and FFmpeg including FFprobe. The Rust development build resolves the local interpreter from venv. Keep that directory name.
+
+```powershell
+# Only if venv is missing
+py -3.12 -m venv venv
+.\venv\Scripts\Activate.ps1
+npm.cmd ci
+python -m pip install -r ai-engine/requirements-core.lock
+npm.cmd run tauri dev
+```
+
+For a full development environment install requirements-demucs.lock in place of core. It includes alignment. For alignment without separation use requirements-alignment.lock. Add requirements-cuda.lock for CTranslate2 on compatible NVIDIA systems. Place verified NLTK punkt_tab under the local nltk_data/tokenizers directory. The packaging script shows the approved zip hash. Model weights are separate.
+
+```powershell
+npm.cmd run lint
+npm.cmd test
+npm.cmd run build
+python -m ruff check ai-engine
+python -m pytest ai-engine
+cargo test --manifest-path src-tauri/Cargo.toml
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+.\scripts\package.ps1
+```
+
+The package script stages the embeddable Python interpreter, pinned core packages, pip, optional installation manifests, Demucs wheel, tokenizer data, fonts' license files and FFmpeg binaries under .local/resources. Use a fresh staging directory for release. Tauri bundles resources using src-tauri/installer.conf.json. Running the CLI without this overlay omits runtime dependencies. To build WiX after staging, run npx.cmd tauri bundle --config src-tauri/installer.conf.json --bundles msi.
+
+## Native test
+
+Use a Windows machine with the Huihui SAPI voice, Chrome, cached Base and Mandarin alignment weights and optional AI dependencies. Run scripts/speech.ps1 and node scripts/night.mjs. Set STUDIO_SMOKE to 1 in the shell for npm.cmd run tauri dev. tests/native.ts exercises the actual APIs in a debug window. A pass indicator gives tested encoders and an MP4 path under .local. Set VITE_TEST_ENCODER to h264_nvenc for a hardware render. Clear both test variables before ordinary development. These tests generate media and use local disk cache. No provider is contacted.

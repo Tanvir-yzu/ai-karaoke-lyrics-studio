@@ -1,0 +1,122 @@
+import { invoke } from "@tauri-apps/api/core";
+import { useStudio, fresh, type Line, type Asset } from "../src/model";
+import { project, worker, render } from "../src/services";
+const progress = (s: string) => {
+  document.title = s;
+  console.log(s);
+  if (s.startsWith("PASS")) {
+    const out = document.createElement("pre");
+    out.style.cssText =
+      "position:fixed;bottom:0;left:0;background:#161424;color:white";
+    out.textContent = s;
+    document.body.append(out);
+  }
+};
+async function main() {
+  progress("Importing fixture");
+  const assets = await invoke<Asset[]>("import_media", { dropFiles: false });
+  const [a, v] = assets;
+  const p = {
+    ...fresh(),
+    name: "Mandarin practice · 你好",
+    assets,
+    audio: a.id,
+    visual: v.id,
+  };
+  const store = useStudio.getState();
+  store.load(p);
+  progress("Transcribing");
+  const params = {
+    asset: a.id,
+    device: "cpu",
+    compute: "int8",
+    language: "zh",
+    model: "base",
+  };
+  const transcript = await worker<{ lines: Line[] }>("transcribe", params);
+  store.edit({ lines: transcript.lines });
+  progress("Aligning");
+  const aligned = await worker<Line[]>("align", {
+    ...params,
+    lines: transcript.lines,
+  });
+  const chars = aligned.flatMap((x) => x.chars);
+  const starts = [
+    0,
+    ...chars
+      .map((c, i) => (/[，,。]/.test(c.text) ? i + 1 : 0))
+      .filter((i) => i > 0 && i < chars.length),
+  ];
+  const lines = starts.map((a, i) => {
+    const group = chars.slice(a, starts[i + 1]);
+    const start = group[0].start,
+      end = chars[starts[i + 1]]?.start || aligned.at(-1)!.end;
+    const id = crypto.randomUUID(),
+      text = group.map((c) => c.text).join("");
+    return {
+      id,
+      text,
+      original: text,
+      start,
+      end,
+      words: [],
+      locked: false,
+      translations: {},
+      chars: group.map((c) => ({
+        ...c,
+        lineId: id,
+        wordId: undefined,
+        start: Math.max(start, Math.min(c.start, end - 1)),
+        end: Math.min(c.end, end),
+      })),
+    };
+  });
+  if (!lines.some((l) => l.chars.some((c) => c.source === "acoustic")))
+    throw Error("No acoustic times");
+  const captions = [
+    ["হ্যালো!", "Hello!"],
+    ["আমাদের সংগীত ক্লাসে স্বাগতম।", "Welcome to our music class."],
+    ["আজ আমরা একসঙ্গে চীনা ভাষা শিখব।", "Today we learn Chinese together."],
+  ];
+  lines.forEach((l, i) => {
+    if (captions[i])
+      l.translations = { Bengali: captions[i][0], English: captions[i][1] };
+  });
+  const sample = { ...p, lines, transcript: transcript.lines };
+  progress("Saving project");
+  await project("save", sample);
+  const restored = await project<typeof p>("open", { id: p.id });
+  if (
+    JSON.stringify(restored.lines.map((x) => x.text)) !==
+    JSON.stringify(lines.map((x) => x.text))
+  )
+    throw Error("Project mismatch");
+  store.load(restored);
+  progress("Testing playback");
+  await new Promise((r) => setTimeout(r, 750));
+  const audio = document.querySelector("audio")!;
+  audio.muted = true;
+  await audio.play();
+  await new Promise((r) => setTimeout(r, 1000));
+  audio.pause();
+  if (audio.currentTime < 0.1) throw Error("Playback did not advance");
+  progress("Testing encoders");
+  const codecs = await invoke<string[]>("encoders");
+  const selected = import.meta.env.VITE_TEST_ENCODER || "libx264";
+  if (!codecs.includes(selected))
+    throw Error("Unavailable encoder " + selected);
+  const path = await render(
+    { ...restored, encoder: selected },
+    progress,
+    () => false,
+  );
+  progress("PASS " + codecs.join(" ") + " " + path);
+}
+main().catch((e) => {
+  progress("FAIL " + String(e));
+  const d = document.createElement("pre");
+  d.style.cssText =
+    "position:fixed;inset:10%;background:#222;color:white;white-space:pre-wrap;padding:30px;z-index:999";
+  d.textContent = String(e);
+  document.body.appendChild(d);
+});

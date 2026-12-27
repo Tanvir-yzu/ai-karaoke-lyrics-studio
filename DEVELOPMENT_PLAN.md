@@ -1,0 +1,2 @@
+# Windows development plan
+Preserve the existing venv. Follow phases 0–14 in IMPLEMENTATION_STATUS.md in order of dependency. Require passing build and real workflow checks before release. No new weights, paid requests or transfers of media or lyrics without approval. Use cached Base and locally synthesized speech for offline tests. No source song, provider credentials or signing identity supplied.

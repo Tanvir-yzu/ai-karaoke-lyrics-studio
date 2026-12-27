@@ -1,0 +1,5 @@
+# Privacy
+
+Projects, prior revisions, absolute input paths in metadata, clips, lyrics, results and request history remain on the Windows account. Local data is not encrypted by this application. Removing a project does not erase shared media, models or result cache. Keys are stored using Windows Credential Manager.
+
+Initial package installation accesses PyPI. Selected model downloads use Hugging Face or the alignment library's registry. Windows setup may obtain WebView2. Provider tests contact the selected model list. Translation sends source lines and IDs. Optional OpenAI transcription sends extracted mono MP3 audio. Provider billing, retention and terms apply. The app asks for consent before these cloud requests. No credentials, songs or user lyrics were used for live provider tests.

@@ -1,0 +1,132 @@
+import { invoke, convertFileSrc } from "@tauri-apps/api/core";
+import { type Project, type Asset, S } from "./model";
+import { frameTime, paint } from "./paint";
+export const project = <T = void>(action: string, data: unknown = {}) =>
+  invoke<T>("project", { action, data });
+export const worker = <T>(command: string, params: unknown = {}) =>
+  invoke<T>("worker", { command, params });
+export const gateway = <T>(action: string, p: unknown, secret?: string) =>
+  invoke<T>("gateway", { action, p, secret });
+export const url = (a: Asset | undefined, stem?: string) =>
+  a ? convertFileSrc(stem ? a.dir + "/" + stem + ".wav" : a.src) : undefined;
+export type Status = {
+  cpu: string;
+  threads: number;
+  ram: number;
+  cuda: number;
+  compute: string[];
+  modules: Record<string, boolean>;
+  models: Record<string, { path: string; bytes: number } | null>;
+  zh: boolean;
+};
+function ready(media: HTMLVideoElement, event: string) {
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => done(false), 15000);
+    function done(ok: boolean) {
+      clearTimeout(timer);
+      media.onloadeddata = media.onseeked = media.onerror = null;
+      if (ok) resolve();
+      else reject(Error("Could not decode video frame"));
+    }
+    media.addEventListener(event, () => done(true), { once: true });
+    media.onerror = () => done(false);
+  });
+}
+export async function render(
+  p: Project,
+  progress: (label: string) => void,
+  stop: () => boolean,
+) {
+  const sound = p.assets.find((a) => a.id === p.audio),
+    visual = p.assets.find((a) => a.id === p.visual);
+  if (!sound) throw Error("Select audio to export");
+  const canvas = document.createElement("canvas");
+  canvas.width = p.width;
+  canvas.height = p.height;
+  let image: HTMLImageElement | undefined, video: HTMLVideoElement | undefined;
+  if (visual && p.style.showVideo) {
+    if (visual.kind === "image") {
+      image = new Image();
+      image.crossOrigin = "anonymous";
+      image.src = url(visual)!;
+      await image.decode();
+    } else {
+      video = document.createElement("video");
+      video.crossOrigin = "anonymous";
+      video.muted = true;
+      video.src = url(visual)!;
+      await ready(video, "loadeddata");
+    }
+  }
+  await loadFonts(p);
+  const count = Math.ceil((sound.duration * p.fps) / S);
+  if (
+    !(await invoke<boolean>("begin", {
+      config: {
+        asset: p.audio,
+        width: p.width,
+        height: p.height,
+        encoder: p.encoder,
+        fps: p.fps,
+        bitrate: p.bitrate,
+      },
+    }))
+  )
+    return "";
+  try {
+    const start = performance.now();
+    for (let i = 0; i < count; i++) {
+      if (stop()) throw Error("Export cancelled");
+      const t = frameTime(i, p.fps);
+      if (video) {
+        const time = (t / S) % video.duration;
+        if (Math.abs(video.currentTime - time) > 0.0001) {
+          const seek = ready(video, "seeked");
+          video.currentTime = time;
+          await seek;
+        }
+      }
+      paint(canvas, p, t, image || video);
+      const blob = await new Promise<Blob>((res, rej) =>
+        canvas.toBlob(
+          (b) => (b ? res(b) : rej(Error("Frame encoding failed"))),
+          "image/jpeg",
+          0.97,
+        ),
+      );
+      await invoke("frame", await blob.arrayBuffer());
+      progress(
+        "Encoding " +
+          (i + 1) +
+          " / " +
+          count +
+          " frames · " +
+          Math.floor((performance.now() - start) / 1000) +
+          " s",
+      );
+    }
+  } catch (e) {
+    await invoke("finish", { abort: true });
+    throw e;
+  }
+  progress("Checking output streams…");
+  return (await invoke<{ path: string }>("finish", { abort: false })).path;
+}
+export async function loadFonts(p: Project) {
+  const content =
+    p.lines
+      .map(
+        (l) =>
+          l.text +
+          l.chars.map((c) => c.pinyin).join("") +
+          Object.values(l.translations).join(""),
+      )
+      .join("") || "中";
+  await Promise.all(
+    [p.style.font, "Noto Sans Bengali", "Noto Sans Arabic"].flatMap((f) =>
+      [400, 700].map((w) =>
+        document.fonts.load(w + ' 40px "' + f + '"', content),
+      ),
+    ),
+  );
+}

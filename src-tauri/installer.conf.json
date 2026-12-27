@@ -1,0 +1,13 @@
+{
+  "bundle": {
+    "resources": {
+      "../ai-engine/*.py": "engine/",
+      "../.local/resources/bin/": "bin/",
+      "../.local/resources/python/": "python/",
+      "../.local/resources/engine/": "engine/"
+    },
+    "windows": {
+      "nsis": { "compression": "zlib", "installMode": "currentUser" }
+    }
+  }
+}

@@ -1,0 +1,1231 @@
+import { useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { invoke, convertFileSrc } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import {
+  Play,
+  Pause,
+  Save,
+  FolderOpen,
+  Home,
+  PlusSquare,
+  Folder,
+  PanelsTopLeft,
+  Sparkles,
+  Settings,
+  HelpCircle,
+  Info,
+  Plus,
+  Music,
+  Film,
+  Image,
+  Maximize,
+  Volume2,
+  ChevronLast,
+  ChevronFirst,
+  Check,
+  PenLine,
+  Minus,
+  Square,
+  X,
+  KeyRound,
+  History,
+  Cpu,
+  LayoutGrid,
+  List,
+  AudioLines,
+  Ellipsis,
+  Trash2,
+  LoaderCircle,
+  ShieldCheck,
+} from "lucide-react";
+import "@fontsource/inter/400.css";
+import "@fontsource/inter/600.css";
+import "@fontsource/noto-sans-sc/400.css";
+import "@fontsource/noto-sans-sc/700.css";
+import "@fontsource/noto-sans-bengali/400.css";
+import "@fontsource/noto-sans-arabic/400.css";
+import "./style.css";
+import { Button as B } from "./components/ui/button";
+import {
+  clock,
+  fresh,
+  sorted,
+  useStudio,
+  active,
+  S,
+  type Asset,
+  type Line,
+  type Project,
+} from "./model";
+import { gateway, loadFonts, project, render, url, worker } from "./services";
+import { paint } from "./paint";
+import { Timeline, Wave } from "./Timeline";
+import { Bulk, Editor, splitLine } from "./Editor";
+import { Api, config, Inspector, ModelPage, Templates } from "./Inspector";
+import { serialize } from "./subtitles";
+const nav = [
+  "Dashboard",
+  "New Project",
+  "My Projects",
+  "Media Library",
+  "Templates",
+  "AI Tools",
+  "AI Model Manager",
+  "API Management",
+  "History & Usage",
+  "Settings",
+  "Help",
+  "About",
+];
+const glyphs = [
+  Home,
+  PlusSquare,
+  Folder,
+  Film,
+  PanelsTopLeft,
+  Sparkles,
+  Cpu,
+  KeyRound,
+  History,
+  Settings,
+  HelpCircle,
+  Info,
+];
+const win = getCurrentWindow();
+const save = (p: Project) => project("save", p);
+type Recent = { id: string; name: string; updated: number };
+type Log = { kind: string; detail: Record<string, unknown>; created: number };
+function Studio() {
+  const { p, edit, load } = useStudio();
+  const [tab, Tab] = useState("Translation"),
+    [modal, Open] = useState(""),
+    [busy, Busy] = useState(""),
+    [msg, Msg] = useState(""),
+    [saved, Saved] = useState("New project"),
+    [time, Time] = useState(0),
+    [playing, Playing] = useState(false),
+    [id, Id] = useState(""),
+    [list, ListMode] = useState(false),
+    [safe, Safe] = useState(false),
+    [quality, Quality] = useState(0.65),
+    [speed, Speed] = useState(1),
+    [search, Search] = useState(""),
+    [recent, RecentList] = useState<Recent[]>([]),
+    [logs, Logs] = useState<Log[]>([]),
+    [revisions, Revisions] = useState<Project[]>([]),
+    [autoSave, AutoSave] = useState(localStorage.autosave !== "off"),
+    [loop, Loop] = useState(false);
+  const audio = useRef<HTMLAudioElement>(null),
+    video = useRef<HTMLVideoElement>(null),
+    image = useRef<HTMLImageElement>(null),
+    canvas = useRef<HTMLCanvasElement>(null),
+    cancel = useRef(false),
+    saving = useRef(Promise.resolve()),
+    ready = useRef(false),
+    current = useRef(p);
+  const song = p.assets.find((x) => x.id === p.audio),
+    visual = p.assets.find((x) => x.id === p.visual),
+    duration = song?.duration || 0,
+    selected = p.lines.find((l) => l.id === id),
+    live = p.lines.find((l) => active(l, time));
+  const close = () => Open(""),
+    fail = (e: unknown) => Msg(String(e instanceof Error ? e.message : e));
+  function run(label: string, f: () => Promise<void>) {
+    if (busy) return;
+    Busy(label);
+    Msg("");
+    cancel.current = false;
+    void f()
+      .catch(fail)
+      .finally(() => Busy(""));
+  }
+  function persist(data = p) {
+    Saved("Saving…");
+    const job = saving.current.catch(() => undefined).then(() => save(data));
+    saving.current = job;
+    return job
+      .then(() => {
+        if (current.current === data) Saved("Saved");
+      })
+      .catch((e) => {
+        Saved("Save failed");
+        throw e;
+      });
+  }
+  function seek(t: number) {
+    const a = audio.current;
+    if (!a || !song) return;
+    const x = Math.max(0, Math.min(Math.round(t), duration));
+    a.currentTime = x / S;
+    Time(x);
+  }
+  function play() {
+    const a = audio.current;
+    if (!a || !song) return;
+    if (a.paused) {
+      a.playbackRate = speed;
+      a.play().catch(fail);
+    } else a.pause();
+  }
+  function switchTo(next: Project) {
+    audio.current?.pause();
+    load(next);
+    Id("");
+    Time(0);
+    close();
+    Loop(false);
+  }
+  function changeProject(next: Project) {
+    run("Opening project", async () => {
+      if (ready.current && saved !== "New project" && saved !== "Saved")
+        await persist();
+      switchTo(next);
+    });
+  }
+  function open(name: string) {
+    if (name === "Dashboard") {
+      close();
+      Tab("Translation");
+      return;
+    }
+    if (name === "New Project") {
+      changeProject(fresh());
+      return;
+    }
+    if (name === "AI Tools") {
+      Tab("Transcribe");
+      close();
+      return;
+    }
+    if (name === "My Projects") {
+      project<Recent[]>("list").then(RecentList).catch(fail);
+      project<Project[]>("revisions", { id: p.id }).then(Revisions).catch(fail);
+    }
+    if (name === "History & Usage")
+      project<Log[]>("history").then(Logs).catch(fail);
+    Open(name);
+  }
+  useEffect(() => {
+    ready.current = true;
+    const progress = listen<Record<string, number>>(
+      "progress",
+      ({ payload: x }) =>
+        Busy((old) =>
+          !old
+            ? ""
+            : x.line
+              ? "Aligning line " + x.line + " / " + x.total
+              : "Transcribed " +
+                x.seconds.toFixed(1) +
+                " / " +
+                x.duration.toFixed(1) +
+                " s",
+        ),
+    );
+    return () => {
+      void progress.then((f) => f());
+    };
+  }, []);
+  useEffect(() => {
+    if (current.current === p && saved !== "Unsaved") return;
+    current.current = p;
+    Saved("Unsaved");
+    if (!autoSave) return;
+    const timer = setTimeout(() => persist(p).catch(fail), 600);
+    return () => clearTimeout(timer);
+  }, [p, autoSave]);
+  useEffect(() => {
+    const fn = listen("files", () => importFiles(true));
+    const keys = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (msg) Msg("");
+        else close();
+        return;
+      }
+      if (
+        (e.target as HTMLElement).matches(
+          "input,select,textarea,[contenteditable]",
+        ) ||
+        busy
+      )
+        return;
+      if (e.ctrlKey && e.key === "s") {
+        e.preventDefault();
+        persist().catch(fail);
+      }
+      if (modal) return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        play();
+      }
+      if (e.ctrlKey && e.key === "z") useStudio.getState().undo();
+      if (e.ctrlKey && e.key === "y") useStudio.getState().redo();
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft")
+        seek(
+          (audio.current?.currentTime || 0) * S +
+            ((e.key === "ArrowRight" ? 1 : -1) * S) / p.fps,
+        );
+    };
+    window.addEventListener("keydown", keys);
+    return () => {
+      void fn.then((f) => f());
+      window.removeEventListener("keydown", keys);
+    };
+  }, [p, busy, modal, msg, speed]);
+  useEffect(() => {
+    let raf = 0;
+    let last = -1;
+    const a = audio.current!,
+      v = video.current;
+    function draw() {
+      const t = Math.round(a.currentTime * S);
+      if (loop && selected && !a.paused && t >= selected.end) {
+        a.currentTime = selected.start / S;
+      }
+      if (v && v.readyState >= 2 && v.duration) {
+        const target = a.currentTime % v.duration;
+        if (
+          !v.seeking &&
+          Math.abs(v.currentTime - target) > (a.paused ? 0.016 : 0.09)
+        )
+          v.currentTime = target;
+        if (a.paused && !v.paused) v.pause();
+        if (!a.paused && v.paused) {
+          v.playbackRate = a.playbackRate;
+          v.play().catch(fail);
+        }
+      }
+      if (canvas.current)
+        paint(
+          canvas.current,
+          p,
+          t,
+          visual?.kind === "image" ? image.current : v,
+          safe,
+        );
+      if (Math.abs(t - last) > 25000 || (a.paused && t !== last)) {
+        Time(t);
+        last = t;
+      }
+      if (!a.paused) raf = requestAnimationFrame(draw);
+    }
+    function start() {
+      cancelAnimationFrame(raf);
+      draw();
+    }
+    const events = [
+      "play",
+      "pause",
+      "seeked",
+      "loadeddata",
+      "timeupdate",
+      "ended",
+    ];
+    for (const e of events) a.addEventListener(e, start);
+    v?.addEventListener("seeked", start);
+    v?.addEventListener("loadeddata", start);
+    image.current?.addEventListener("load", start);
+    let mounted = true;
+    loadFonts(p)
+      .then(() => {
+        if (mounted) start();
+      })
+      .catch(fail);
+    start();
+    const img = image.current;
+    return () => {
+      mounted = false;
+      cancelAnimationFrame(raf);
+      for (const e of events) a.removeEventListener(e, start);
+      v?.removeEventListener("seeked", start);
+      v?.removeEventListener("loadeddata", start);
+      img?.removeEventListener("load", start);
+    };
+  }, [p, safe, quality, loop, selected, speed]);
+  useEffect(() => {
+    document
+      .getElementById("lyric-" + live?.id)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [live?.id]);
+  function importFiles(dropFiles = false) {
+    run("Reading media and generating proxies…", async () => {
+      const files = await invoke<Asset[]>("import_media", { dropFiles });
+      if (!files.length) return;
+      const assets = [
+        ...p.assets,
+        ...files.filter(
+          (x, i) =>
+            !p.assets.some((y) => y.id === x.id) &&
+            files.findIndex((z) => z.id === x.id) === i,
+        ),
+      ];
+      edit({
+        assets,
+        audio: p.audio || files.find((x) => x.audio)?.id || "",
+        visual: p.visual || files.find((x) => x.video)?.id || "",
+      });
+      close();
+    });
+  }
+  function remove() {
+    if (!selected || p.locked || selected.locked)
+      return fail("Select an unlocked line");
+    if (confirm("Delete this line?"))
+      edit({ lines: p.lines.filter((x) => x !== selected) });
+  }
+  function split() {
+    try {
+      if (!selected || p.locked) return;
+      const parts = splitLine(selected, time);
+      if (
+        confirm("Split at the next character? Translate the new lines again.")
+      )
+        edit({
+          lines: sorted([...p.lines.filter((x) => x !== selected), ...parts]),
+        });
+    } catch (e) {
+      fail(e);
+    }
+  }
+  function process(op: string, only = false) {
+    run("Processing " + op + "…", async () => {
+      if (["txt", "lrc", "srt", "ass", "json"].includes(op)) {
+        await invoke("write_lyrics", { ext: op, content: serialize(p, op) });
+        return;
+      }
+      if (!song) throw Error("Import audio or a music video first.");
+      if (p.locked) throw Error("Unlock the lyrics track first.");
+      let rows = p.lines,
+        language = p.language;
+      const params = {
+        asset: p.audio,
+        device: p.device,
+        model: p.model,
+        compute: p.compute,
+        language,
+        threads: p.threads,
+        temperature: p.temperature,
+        beam: p.beam,
+        prompt: p.prompt,
+        vad: p.vad,
+        vocals: p.vocals,
+      };
+      if (op === "separate" || (op === "auto" && p.vocals && !song.stems)) {
+        if (
+          !confirm(
+            "Run Demucs locally? Missing HTDemucs weights will download from Hugging Face.",
+          )
+        )
+          return;
+        Busy("Separating vocals…");
+        await worker("separate", { ...params, vocals: false });
+        edit({
+          assets: p.assets.map((a) => (a === song ? { ...a, stems: true } : a)),
+        });
+        if (op === "separate") return;
+      }
+      if (["transcribe", "auto", "audio"].includes(op)) {
+        if (
+          rows.some(
+            (l) => l.locked || l.chars.some((c) => c.locked || c.pyLocked),
+          )
+        )
+          throw Error(
+            "Locked corrections found. Duplicate the project or unlock before replacing.",
+          );
+        if (
+          rows.length &&
+          !confirm(
+            "Replace current lyrics and translations with a new transcription?",
+          )
+        )
+          return;
+        if (op === "audio") {
+          const result = await gateway("audio", {
+            provider: "OpenAI",
+            asset: p.audio,
+            project: p.id,
+          });
+          rows = await worker<Line[]>("provider", { result });
+        } else {
+          Busy("Transcribing on " + p.device + "…");
+          const local = (device: string, compute: string) =>
+            worker<{ lines: Line[]; language: string }>("transcribe", {
+              ...params,
+              device,
+              compute,
+            });
+          const result = await local(params.device, params.compute).catch(
+            async (e) => {
+              if (
+                params.device !== "cuda" ||
+                cancel.current ||
+                !confirm(String(e) + "\nRetry on CPU using INT8?")
+              )
+                throw e;
+              edit({ device: "cpu", compute: "int8" });
+              Busy("Retrying on CPU…");
+              return local("cpu", "int8");
+            },
+          );
+          rows = result.lines;
+          language = result.language;
+        }
+        if (rows.some((l) => l.start < 0 || l.start >= duration))
+          throw Error("Transcription outside audio bounds");
+        rows = rows.map((l) => ({
+          ...l,
+          end: Math.min(duration, l.end),
+          chars: l.chars
+            .filter((c) => c.start < duration)
+            .map((c) => ({ ...c, end: Math.min(c.end, duration) })),
+        }));
+        edit({ lines: rows, transcript: rows, language });
+        await persist(useStudio.getState().p);
+      }
+      if (!rows.length) throw Error("Add lyrics first");
+      const eligible = (l: Line) =>
+        !l.locked && (!only || l.id === selected?.id);
+      if (op === "align" || (op === "auto" && p.autoAlign)) {
+        if (
+          language !== "zh" &&
+          !confirm(
+            "WhisperX may download a large alignment model for this language. Continue?",
+          )
+        )
+          return;
+        if (!language) throw Error("Choose an alignment language first");
+        Busy("Loading WhisperX…");
+        const result = await worker<Line[]>("align", {
+          ...params,
+          device: p.alignmentDevice || "cpu",
+          language,
+          lines: rows.filter(eligible),
+        });
+        rows = rows.map((l) => result.find((x) => x.id === l.id) || l);
+        edit({ lines: rows });
+        await persist(useStudio.getState().p);
+      }
+      if (op === "translate" || (op === "auto" && p.autoTranslate)) {
+        if (!p.targets.length) throw Error("Choose a target language");
+        for (const target of p.targets) {
+          if (cancel.current) return;
+          const data = rows
+            .filter(eligible)
+            .map(({ id, text }) => ({ id, text }));
+          if (!data.length) throw Error("No unlocked lines");
+          Busy("Translating into " + target + "…");
+          const translated = await gateway<
+            { id: string; translation: string }[]
+          >("translate", {
+            ...config(p.provider),
+            project: p.id,
+            style: p.mode,
+            target,
+            rows: data,
+          });
+          rows = rows.map((l) => {
+            const r = translated.find((x) => x.id === l.id);
+            return r
+              ? {
+                  ...l,
+                  translations: { ...l.translations, [target]: r.translation },
+                }
+              : l;
+          });
+          edit({ lines: rows });
+          await persist(useStudio.getState().p);
+        }
+      }
+    });
+  }
+  function exportVideo() {
+    audio.current?.pause();
+    run("Preparing export…", async () => {
+      const path = await render(p, Busy, () => cancel.current);
+      if (path) Msg("Validated MP4 saved to " + path);
+    });
+  }
+  const choose = (l: Line) => {
+    Id(l.id);
+    seek(l.start);
+  };
+  const mediaCards = (
+    <div className={list ? "media list" : "media"}>
+      {p.assets
+        .filter((a) => a.name.toLowerCase().includes(search.toLowerCase()))
+        .map((a) => (
+          <button
+            key={a.id}
+            title={
+              a.name +
+              " · " +
+              (a.video
+                ? a.video.width +
+                  "×" +
+                  a.video.height +
+                  " · " +
+                  a.video.r_frame_rate +
+                  " fps"
+                : "") +
+              (a.audio
+                ? " " +
+                  a.audio.codec_name +
+                  " " +
+                  a.audio.sample_rate +
+                  " Hz · " +
+                  a.audio.channels +
+                  " channels"
+                : "") +
+              " · " +
+              (+a.format.size / 1e6).toFixed(2) +
+              " MB"
+            }
+            onClick={() => {
+              Id(a.id);
+              open("Media Library");
+            }}
+          >
+            <div className="tile">
+              {a.video ? (
+                <img src={convertFileSrc(a.thumb)} />
+              ) : (
+                <>
+                  <Music />
+                  <Wave peaks={a.peaks} />
+                </>
+              )}
+              {(a === song || a === visual) && <Check className="tick" />}
+              <small>{a.duration ? clock(a.duration) : "Still"}</small>
+            </div>
+            <span>
+              {a.video ? a.kind === "image" ? <Image /> : <Film /> : <Music />}
+              {a.name}
+            </span>
+          </button>
+        ))}
+    </div>
+  );
+  const modalBody = () => {
+    if (modal === "My Projects")
+      return (
+        <div className="stack">
+          <B
+            onClick={() =>
+              changeProject({
+                ...p,
+                id: crypto.randomUUID(),
+                name: p.name + " copy",
+              })
+            }
+          >
+            Save as new copy
+          </B>
+          {recent.map((x) => (
+            <div key={x.id} className="row card">
+              <button
+                className="grow"
+                onClick={() =>
+                  project<Project>("open", { id: x.id })
+                    .then(changeProject)
+                    .catch(fail)
+                }
+              >
+                {x.name}
+              </button>
+              <small>{new Date(x.updated * 1000).toLocaleString()}</small>
+              <button
+                title="Delete project"
+                onClick={async () => {
+                  if (x.id === p.id)
+                    return fail(
+                      "Open a different project before deleting this one",
+                    );
+                  if (confirm("Delete " + x.name + " and revisions?"))
+                    try {
+                      await project("delete", { id: x.id });
+                      open(modal);
+                    } catch (e) {
+                      fail(e);
+                    }
+                }}
+              >
+                <Trash2 />
+              </button>
+            </div>
+          ))}
+          {revisions.length > 0 && (
+            <h4>Recover earlier versions of this project</h4>
+          )}
+          {revisions.map((x, i) => (
+            <B
+              key={i}
+              onClick={() =>
+                changeProject({
+                  ...x,
+                  id: crypto.randomUUID(),
+                  name: x.name + " recovered",
+                })
+              }
+            >
+              {i + 1} · {x.name} · {x.lines.length} lines
+            </B>
+          ))}
+        </div>
+      );
+    if (modal === "Media Library")
+      return (
+        <div className="stack">
+          <B onClick={() => importFiles()}>Import media</B>
+          <input
+            placeholder="Search files"
+            value={search}
+            onChange={(e) => Search(e.target.value)}
+          />
+          {[...p.assets]
+            .sort((a, b) => a.name.localeCompare(b.name))
+            .filter((a) => a.name.toLowerCase().includes(search.toLowerCase()))
+            .map((a) => (
+              <div className="card stack" key={a.id}>
+                <strong>{a.name}</strong>
+                <small>
+                  {a.video &&
+                    a.video.width +
+                      " × " +
+                      a.video.height +
+                      " · " +
+                      a.video.r_frame_rate +
+                      " fps · "}
+                  {a.audio &&
+                    a.audio.codec_name +
+                      " · " +
+                      a.audio.sample_rate +
+                      " Hz · " +
+                      a.audio.channels +
+                      " ch"}{" "}
+                  · {(+a.format.size / 1e6).toFixed(2)} MB · {a.format.bit_rate}{" "}
+                  bps
+                </small>
+                <div className="row">
+                  {a.video && (
+                    <B
+                      onClick={() => edit({ visual: a === visual ? "" : a.id })}
+                    >
+                      {a === visual ? "Hide visual" : "Use visual"}
+                    </B>
+                  )}
+                  {a.audio && (
+                    <B
+                      onClick={() => {
+                        if (p.lines.some((l) => l.end > a.duration))
+                          return fail("Lyrics exceed new audio duration");
+                        edit({ audio: a.id, stem: "audio", vocals: false });
+                        Time(0);
+                      }}
+                    >
+                      {a === song ? "Audio selected" : "Use audio"}
+                    </B>
+                  )}
+                  <B
+                    onClick={() => {
+                      if (confirm("Remove from project?"))
+                        edit({
+                          assets: p.assets.filter((x) => x !== a),
+                          audio: a === song ? "" : p.audio,
+                          visual: a === visual ? "" : p.visual,
+                        });
+                    }}
+                  >
+                    Remove
+                  </B>
+                </div>
+              </div>
+            ))}
+        </div>
+      );
+    if (modal === "API Management") return <Api fail={fail} />;
+    if (modal === "AI Model Manager") return <ModelPage run={run} />;
+    if (modal === "Templates") return <Templates close={close} />;
+    if (modal === "Import lyrics")
+      return <Bulk duration={duration} close={close} fail={fail} />;
+    if (modal === "Edit lyrics" || modal === "Add line")
+      return duration ? (
+        <Editor
+          line={
+            modal === "Edit lyrics" ? selected || live || p.lines[0] : undefined
+          }
+          duration={duration}
+          t={time}
+          play={play}
+          seek={seek}
+          close={close}
+          fail={fail}
+        />
+      ) : (
+        <p>Import a song first to set the timeline duration.</p>
+      );
+    if (modal === "History & Usage")
+      return (
+        <div className="stack">
+          <p>
+            {logs.filter((l) => l.kind === "api").length} provider requests in
+            recent history · Billing unknown
+          </p>
+          {logs.map((x, i) => (
+            <div key={i} className="stack card">
+              <strong>
+                {x.kind} · {new Date(x.created * 1000).toLocaleString()}
+              </strong>
+              {Object.entries(x.detail).map(([k, v]) => (
+                <small key={k}>
+                  {k} · {typeof v === "string" ? v : JSON.stringify(v)}
+                </small>
+              ))}
+            </div>
+          ))}
+        </div>
+      );
+    if (modal === "Settings")
+      return (
+        <div className="stack">
+          <label className="row">
+            <input
+              type="checkbox"
+              checked={autoSave}
+              onChange={() => {
+                localStorage.autosave = autoSave ? "off" : "on";
+                AutoSave(!autoSave);
+              }}
+            />
+            Autosave changes
+          </label>
+          <label className="row">
+            <input
+              type="checkbox"
+              checked={safe}
+              onChange={() => Safe(!safe)}
+            />
+            Preview safe area
+          </label>
+          <label>
+            Preview resolution
+            <select value={quality} onChange={(e) => Quality(+e.target.value)}>
+              {[0.35, 0.65, 1].map((n) => (
+                <option key={n} value={n}>
+                  {n * 100}%
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="row">
+            <input
+              type="checkbox"
+              checked={loop}
+              onChange={() => Loop(!loop)}
+            />
+            Loop selected lyric
+          </label>
+        </div>
+      );
+    if (modal === "Help")
+      return (
+        <div className="stack">
+          <p>
+            Import an audio file or music video. Choose AI Tools to transcribe
+            or use + in Lyrics for manual timing. Download missing weights in AI
+            Model Manager.
+          </p>
+          <p>
+            Click a lyric to seek. Double-click to edit. Drag a clip or its
+            edges to change timing. Use Alignment for Pinyin and WhisperX.
+            Configure keys and model IDs in API Management.
+          </p>
+          <p>
+            Space plays or pauses. Arrow keys step frames. Ctrl+Z and Ctrl+Y
+            undo and redo. Ctrl+S saves.
+          </p>
+          <p>
+            Export uses the selected original audio. The visual loops when
+            shorter than the song. Review recognition and estimated timings
+            before exporting.
+          </p>
+        </div>
+      );
+    return (
+      <div className="stack">
+        <h3>AI Karaoke Lyrics Studio · 0.1.1</h3>
+        <p>
+          Windows development build. Faster-Whisper, WhisperX, Pypinyin and
+          FFmpeg run locally. Translation requires a provider account.
+        </p>
+      </div>
+    );
+  };
+  return (
+    <main>
+      <header data-tauri-drag-region>
+        <div className="brand" data-tauri-drag-region>
+          <span>
+            <Play fill="white" />
+          </span>
+          AI Karaoke Lyrics Studio <small>v0.1</small>
+        </div>
+        <label className="projectName">
+          Project{" "}
+          <input
+            value={p.name}
+            onChange={(e) => edit({ name: e.target.value })}
+          />
+          <PenLine />
+        </label>
+        <small className="saved">
+          {saved === "Saved" && <Check />}
+          {saved}
+        </small>
+        <B onClick={() => open("My Projects")}>
+          <FolderOpen />
+          Open
+        </B>
+        <B onClick={() => persist().catch(fail)}>
+          <Save />
+          Save
+        </B>
+        <B variant="default" onClick={() => Tab("Export")}>
+          Export Video <Play fill="white" size={13} />
+        </B>
+        <div className="window">
+          <button aria-label="Minimize" onClick={() => win.minimize()}>
+            <Minus />
+          </button>
+          <button aria-label="Maximize" onClick={() => win.toggleMaximize()}>
+            <Square />
+          </button>
+          <button
+            aria-label="Close"
+            onClick={async () => {
+              if (busy)
+                return fail("Finish or cancel the current job before closing");
+              try {
+                if (saved !== "New project" && saved !== "Saved")
+                  await persist();
+                await win.close();
+              } catch (e) {
+                fail(e);
+              }
+            }}
+          >
+            <X />
+          </button>
+        </div>
+      </header>
+      <div className="workspace">
+        <nav className="panel">
+          {nav.map((n, i) => {
+            const Icon = glyphs[i];
+            return (
+              <button
+                className={i === 0 ? "on" : ""}
+                key={n}
+                onClick={() => open(n)}
+              >
+                <Icon />
+                {n}
+              </button>
+            );
+          })}
+          <div className="grow" />
+          <div className="local">
+            <ShieldCheck />
+            Local workspace
+          </div>
+        </nav>
+        <div className="left">
+          <section className="panel library">
+            <div className="row">
+              <h3 className="grow">Project Media</h3>
+              <button
+                title="Grid"
+                className={!list ? "on" : ""}
+                onClick={() => ListMode(false)}
+              >
+                <LayoutGrid />
+              </button>
+              <button
+                title="List"
+                className={list ? "on" : ""}
+                onClick={() => ListMode(true)}
+              >
+                <List />
+              </button>
+            </div>
+            <B className="import" onClick={() => importFiles()}>
+              <Plus />
+              Import
+            </B>
+            {p.assets.length ? (
+              mediaCards
+            ) : (
+              <button className="drop" onClick={() => importFiles()}>
+                <AudioLines />
+                <strong>Drop media here</strong>
+                <small>Audio, video or image</small>
+              </button>
+            )}
+          </section>
+          <section className="panel lyrics">
+            <div className="row">
+              <h3 className="grow">
+                Lyrics {p.transcript.length > 0 && "· AI"}
+              </h3>
+              <small>{p.lines.length} lines</small>
+              <button title="Add line" onClick={() => open("Add line")}>
+                <Plus />
+              </button>
+            </div>
+            <div className="lines">
+              {p.lines.map((l, i) => (
+                <div
+                  id={"lyric-" + l.id}
+                  key={l.id}
+                  className={
+                    "row lyric " +
+                    (live === l ? "current " : "") +
+                    (selected === l ? "chosen" : "")
+                  }
+                  onDoubleClick={() => {
+                    Id(l.id);
+                    open("Edit lyrics");
+                  }}
+                >
+                  <button onClick={() => choose(l)}>
+                    {live === l ? <Play fill="white" /> : i + 1}
+                  </button>
+                  <button className="grow" onClick={() => choose(l)}>
+                    {l.text}
+                    <small>
+                      {clock(l.start)} – {clock(l.end)} ·{" "}
+                      {l.chars.some((c) => c.source === "acoustic")
+                        ? "WhisperX"
+                        : l.chars.some((c) => c.source === "manual")
+                          ? "Manual"
+                          : l.chars.some((c) => c.source === "whisper")
+                            ? "Whisper"
+                            : "Estimated"}
+                    </small>
+                  </button>
+                  <button
+                    title="Edit line"
+                    onClick={() => {
+                      Id(l.id);
+                      open("Edit lyrics");
+                    }}
+                  >
+                    <Ellipsis />
+                  </button>
+                </div>
+              ))}
+              {!p.lines.length && (
+                <div className="empty">
+                  <CaptionsIcon />
+                  <p>Start with a song, or bring your own timed lyrics.</p>
+                  <button
+                    className="link"
+                    onClick={() => open("Import lyrics")}
+                  >
+                    Import lyrics
+                  </button>
+                </div>
+              )}
+            </div>
+            <B
+              onClick={() =>
+                p.lines.length ? open("Edit lyrics") : Tab("Transcribe")
+              }
+            >
+              {p.lines.length ? <PenLine /> : <Sparkles />}
+              {p.lines.length
+                ? "Edit Lyrics & Translation"
+                : "Set up Auto Generate"}
+            </B>
+          </section>
+        </div>
+        <section className="preview">
+          <div
+            className="screen"
+            onDoubleClick={() => canvas.current?.requestFullscreen()}
+          >
+            <canvas
+              ref={canvas}
+              width={Math.round(p.width * quality)}
+              height={Math.round(p.height * quality)}
+              style={{ aspectRatio: p.width + "/" + p.height }}
+            />
+            {!song && !visual && (
+              <div className="welcome">
+                <strong>Build your first karaoke video</strong>
+                <span>Import a song to begin</span>
+                <B onClick={() => importFiles()} variant="default">
+                  <Plus />
+                  Import media
+                </B>
+              </div>
+            )}
+          </div>
+          <audio
+            ref={audio}
+            src={url(song, p.stem)}
+            onPlay={() => Playing(true)}
+            onPause={() => Playing(false)}
+            onError={() => {
+              if (song) fail("Audio unavailable. Reimport the source.");
+            }}
+          />
+          {visual?.kind === "video" && (
+            <video
+              hidden
+              crossOrigin="anonymous"
+              muted
+              loop
+              ref={video}
+              src={url(visual)}
+            />
+          )}
+          {visual?.kind === "image" && (
+            <img hidden crossOrigin="anonymous" ref={image} src={url(visual)} />
+          )}
+          <div className="controls">
+            <button aria-label="Play or pause" onClick={play}>
+              {playing ? <Pause /> : <Play fill="white" />}
+            </button>
+            <button
+              title="Previous frame"
+              onClick={() => seek(time - S / p.fps)}
+            >
+              <ChevronFirst />
+            </button>
+            <button title="Next frame" onClick={() => seek(time + S / p.fps)}>
+              <ChevronLast />
+            </button>
+            <span>
+              {clock(time)} / {clock(duration)}
+            </span>
+            <input
+              aria-label="Seek"
+              type="range"
+              max={duration || 1}
+              value={time}
+              onChange={(e) => seek(+e.target.value)}
+            />
+            <select
+              aria-label="Speed"
+              value={speed}
+              onChange={(e) => {
+                Speed(+e.target.value);
+                audio.current!.playbackRate = +e.target.value;
+                if (video.current) video.current.playbackRate = +e.target.value;
+              }}
+            >
+              {[0.5, 0.75, 1, 1.25, 1.5, 2].map((n) => (
+                <option key={n} value={n}>
+                  {n}×
+                </option>
+              ))}
+            </select>
+            <div className="volume">
+              <Volume2 />
+              <input
+                aria-label="Volume"
+                type="range"
+                defaultValue={1}
+                max={1}
+                step=".01"
+                onChange={(e) => (audio.current!.volume = +e.target.value)}
+              />
+            </div>
+            <button
+              title="Fullscreen"
+              onClick={() => canvas.current?.requestFullscreen()}
+            >
+              <Maximize />
+            </button>
+          </div>
+        </section>
+        <Inspector
+          tab={tab}
+          setTab={Tab}
+          open={open}
+          run={run}
+          process={process}
+          selected={selected}
+          exportVideo={exportVideo}
+        />
+      </div>
+      <Timeline
+        t={time}
+        duration={duration || S}
+        seek={seek}
+        select={(l) => Id(l.id)}
+        selected={selected}
+        remove={remove}
+        split={split}
+        fail={fail}
+      />
+      {modal && (
+        <div
+          className="veil"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) close();
+          }}
+        >
+          <section role="dialog" className="panel modal">
+            <div className="row">
+              <h2 className="grow">{modal}</h2>
+              <button aria-label="Close dialog" onClick={close}>
+                <X />
+              </button>
+            </div>
+            {modalBody()}
+          </section>
+        </div>
+      )}
+      {busy && (
+        <div className="veil">
+          <div className="panel row busy">
+            <LoaderCircle className="animate-spin" />
+            {busy}
+            {!busy.startsWith("Installing") &&
+              !busy.startsWith("Reading") &&
+              !busy.startsWith("Testing") &&
+              !busy.startsWith("Preparing") &&
+              !busy.startsWith("Checking") &&
+              !busy.startsWith("Opening") &&
+              !busy.startsWith("Translating") && (
+                <B
+                  onClick={() => {
+                    cancel.current = true;
+                    invoke("cancel").catch(fail);
+                  }}
+                >
+                  Cancel
+                </B>
+              )}
+          </div>
+        </div>
+      )}
+      {msg && (
+        <div role="alert" className="panel toast row">
+          {msg}
+          <button onClick={() => Msg("")}>
+            <X />
+          </button>
+        </div>
+      )}
+    </main>
+  );
+}
+function CaptionsIcon() {
+  return <AudioLines />;
+}
+createRoot(document.getElementById("root")!).render(<Studio />);

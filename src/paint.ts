@@ -1,0 +1,221 @@
+import { active, type Project, type Line, S } from "./model";
+const clamp = (v: number) => Math.min(1, Math.max(0, v));
+export function position(rows: Line[], t: number, ms: number) {
+  const i = rows.findLastIndex((l) => l.start <= t);
+  if (i <= 0) return 0;
+  const x = ms ? clamp((t - rows[i].start) / (ms * 1000)) : 1;
+  return i - 1 + x * x * (3 - 2 * x);
+}
+export function paint(
+  canvas: HTMLCanvasElement,
+  p: Project,
+  t: number,
+  media?: HTMLVideoElement | HTMLImageElement | null,
+  safe = false,
+) {
+  const ctx = canvas.getContext("2d")!,
+    s = p.style,
+    w = p.width,
+    h = p.height,
+    u = Math.min(w, h) / 1080,
+    m = s.margin * u,
+    duration = p.assets.find((a) => a.id === p.audio)?.duration || 1;
+  ctx.save();
+  ctx.scale(canvas.width / w, canvas.height / h);
+  ctx.fillStyle = s.background;
+  ctx.fillRect(0, 0, w, h);
+  const box = (x: number, y: number, b: number, d: number, r: number) => {
+    ctx.beginPath();
+    ctx.roundRect(x, y, b, d, r);
+  };
+  const font = (size: number, bold = false) => {
+    ctx.font =
+      (bold ? "700 " : "400 ") +
+      size +
+      'px "' +
+      s.font +
+      '","Noto Sans Bengali","Noto Sans Arabic","Segoe UI",sans-serif';
+  };
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const vh = s.showVideo ? (h * s.videoHeight) / 100 : 0;
+  if (vh) {
+    ctx.save();
+    box(m, m, w - 2 * m, vh, s.radius * u);
+    ctx.clip();
+    const g = ctx.createLinearGradient(0, 0, w, vh);
+    g.addColorStop(0, "#15172d");
+    g.addColorStop(0.55, "#44316f");
+    g.addColorStop(1, "#8951a5");
+    ctx.fillStyle = g;
+    ctx.fillRect(m, m, w - 2 * m, vh);
+    const iw =
+        media &&
+        ("videoWidth" in media ? media.videoWidth : media.naturalWidth),
+      ih =
+        media &&
+        ("videoHeight" in media ? media.videoHeight : media.naturalHeight);
+    if (
+      media &&
+      iw &&
+      ih &&
+      (!("readyState" in media) || media.readyState >= 2)
+    ) {
+      const scale = Math.max((w - 2 * m) / iw, vh / ih);
+      ctx.drawImage(
+        media,
+        (w - iw * scale) / 2,
+        m + (vh - ih * scale) / 2,
+        iw * scale,
+        ih * scale,
+      );
+    } else {
+      const peaks = p.assets.find((a) => a.id === p.audio)?.peaks;
+      if (peaks)
+        for (let i = 0; i < 96; i++) {
+          const bar =
+            vh *
+            (0.018 +
+              (peaks?.[Math.floor((i * peaks.length) / 96)] || 0) / 55000);
+          ctx.fillStyle = i / 96 < t / duration ? s.active : "#ffffff65";
+          box(
+            m + (w - 2 * m) * (0.1 + (0.8 * i) / 96),
+            m + (vh - bar) / 2,
+            w * 0.004,
+            bar,
+            4 * u,
+          );
+          ctx.fill();
+        }
+    }
+    const line = p.lines.find((l) => active(l, t));
+    if (line && s.subtitles) {
+      font(40 * u, true);
+      ctx.fillStyle = "white";
+      ctx.shadowBlur = 8 * u;
+      ctx.shadowColor = "black";
+      ctx.strokeStyle = "#0009";
+      ctx.lineWidth = 6 * u;
+      ctx.strokeText(line.text, w / 2, m + vh - 64 * u, w - 4 * m);
+      ctx.fillText(line.text, w / 2, m + vh - 64 * u, w - 4 * m);
+    }
+    ctx.restore();
+  }
+  const top = vh + m * 1.5,
+    slot = (h - top - m) / s.rows,
+    pos = position(p.lines, t, s.scroll);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, top, w, h - top);
+  ctx.clip();
+  for (
+    let i = Math.floor(pos);
+    i < Math.min(p.lines.length, Math.ceil(pos) + s.rows);
+    i++
+  ) {
+    const l = p.lines[i],
+      y = top + slot * (i - pos + 0.5),
+      on = active(l, t);
+    const tr = s.translations
+      ? p.targets.map((k) => l.translations[k]).filter(Boolean)
+      : [];
+    const size = Math.min(s.size * u, slot / (2.6 + tr.length * 0.78));
+    ctx.save();
+    ctx.translate(w / 2, y);
+    const widths = l.chars.map((c) => {
+      font(size, true);
+      const a = ctx.measureText(c.text).width;
+      font(size * 0.46);
+      return (
+        Math.max(
+          a,
+          s.pinyin ? ctx.measureText(c.pinyin).width : 0,
+          size * 0.52,
+        ) +
+        s.spacing * u
+      );
+    });
+    const total = widths.reduce((a, b) => a + b, 0),
+      scale = Math.min(1, (w - 2 * m) / total);
+    const baseline = size * ((s.pinyin ? 0.32 : 0) - tr.length * 0.39);
+    ctx.save();
+    ctx.scale(scale, scale);
+    let x = -total / 2;
+    for (const [j, c] of l.chars.entries()) {
+      const word =
+        s.mode === "Word" ? l.words.find((z) => z.id === c.wordId) : null;
+      const timing = s.mode === "Line" ? l : word || c,
+        hot = active(timing, t),
+        done = t >= timing.end,
+        b = widths[j],
+        center = x + b / 2;
+      const normal = on ? s.text : s.upcoming,
+        color = hot ? s.active : done ? s.completed : normal;
+      ctx.save();
+      if (hot && s.mode === "Box") {
+        ctx.fillStyle = s.active;
+        box(x, baseline - size * 0.62, b, size * 1.32, size * 0.22);
+        ctx.fill();
+      }
+      if (hot && s.mode === "Glow") {
+        ctx.shadowColor = s.active;
+        ctx.shadowBlur = size * 0.35;
+      }
+      if (hot && s.mode === "Underline") {
+        ctx.fillStyle = s.active;
+        ctx.fillRect(x, baseline + size * 0.65, b, size * 0.07);
+      }
+      if (s.pinyin) {
+        ctx.fillStyle = hot || done ? color : s.py;
+        font(size * 0.46);
+        ctx.fillText(c.pinyin, center, baseline - size * 0.99);
+      }
+      if (s.showText) {
+        font(size, true);
+        ctx.fillStyle =
+          hot && s.mode === "Box"
+            ? "#121019"
+            : hot && s.mode === "Fill"
+              ? normal
+              : color;
+        ctx.fillText(c.text, center, baseline);
+        if (hot && s.mode === "Fill") {
+          ctx.beginPath();
+          ctx.rect(
+            x,
+            baseline - size,
+            (b * (t - c.start)) / (c.end - c.start),
+            size * 2,
+          );
+          ctx.clip();
+          ctx.fillStyle = s.active;
+          ctx.fillText(c.text, center, baseline);
+        }
+      }
+      ctx.restore();
+      x += b;
+    }
+    ctx.restore();
+    font(size * 0.61);
+    ctx.fillStyle = s.translation;
+    tr.forEach((str, j) => {
+      ctx.direction = /^[\u0600-\u08ff]/.test(str) ? "rtl" : "ltr";
+      ctx.fillText(str, 0, baseline + size * (1.28 + j * 0.85), w - 2 * m);
+    });
+    ctx.restore();
+  }
+  ctx.restore();
+  if (s.progress) {
+    ctx.fillStyle = s.active;
+    ctx.fillRect(0, h - 9 * u, w * clamp(t / duration), 9 * u);
+  }
+  if (safe) {
+    ctx.setLineDash([12 * u, 8 * u]);
+    ctx.strokeStyle = "#fb527f";
+    ctx.lineWidth = 2 * u;
+    ctx.strokeRect(w * 0.08, h * 0.08, w * 0.84, h * 0.84);
+  }
+  ctx.restore();
+}
+export const frameTime = (frame: number, fps: number) =>
+  Math.round((frame * S) / fps);

@@ -1,0 +1,8 @@
+PRAGMA journal_mode=WAL;
+PRAGMA foreign_keys=ON;
+CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, name TEXT NOT NULL, data TEXT NOT NULL, updated INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS revisions(id TEXT REFERENCES projects(id) ON DELETE CASCADE,data TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS revision_project ON revisions(id);
+CREATE TABLE IF NOT EXISTS history(kind TEXT,detail TEXT,created INTEGER DEFAULT(unixepoch()));
+CREATE TABLE IF NOT EXISTS cache(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+PRAGMA user_version=1;

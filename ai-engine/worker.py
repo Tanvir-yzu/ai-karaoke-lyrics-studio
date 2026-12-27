@@ -1,0 +1,518 @@
+"""One request per process. Only protocol messages go to stdout."""
+
+import contextlib
+import hashlib
+import json
+import os
+import sys
+import unicodedata
+import uuid
+from difflib import SequenceMatcher
+from importlib.util import find_spec
+from pathlib import Path
+
+if os.environ.get("STUDIO_DATA"):
+    option = Path(os.environ["STUDIO_DATA"]) / "optional"
+    if option.is_dir():
+        sys.path.insert(0, str(option))
+for directory in sys.path.copy():
+    bl = Path(directory) / "nvidia" / "cublas" / "bin"
+    if bl.is_dir():
+        os.environ["PATH"] = str(bl) + os.pathsep + os.environ["PATH"]
+import regex
+from pypinyin import Style, lazy_pinyin
+
+ROOT = Path(
+    os.environ.get(
+        "STUDIO_DATA", Path(os.getenv("LOCALAPPDATA", ".")) / "studio.karaoke.lyrics"
+    )
+)
+ZH = ROOT / "models" / "zh"
+SHA = "de031fd4b29e0c0667e5346450fadfe1326c89936b888b59c4ede608db763ee4"
+REV = "99ccb2737be22b8bb50dcfcc39ad4d567fb90cfd"
+MODELS = ["tiny", "base", "small", "medium", "large-v2", "large-v3", "large-v3-turbo"]
+
+
+def uid():
+    return str(uuid.uuid4())
+
+
+def us(t):
+    return round(t * 1_000_000)
+
+
+def digest(path):
+    with open(path, "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def pinyin(text, style="tone"):
+    return lazy_pinyin(
+        text,
+        style={"tone": Style.TONE, "number": Style.TONE3, "plain": Style.NORMAL}[style],
+        errors=lambda x: [""] * len(x),
+    )
+
+
+def line(text, start, end, words=None, source="estimated"):
+    text = unicodedata.normalize("NFC", text.strip())
+    parts = list(regex.finditer(r"\X", text))
+    if not parts or start < 0 or end - start < len(parts):
+        raise ValueError("Invalid text or time interval")
+    key = uid()
+    py = pinyin(text)
+    chars = []
+    for i, m in enumerate(parts):
+        chars.append(
+            {
+                "id": uid(),
+                "lineId": key,
+                "text": m.group(),
+                "pinyin": py[m.start()],
+                "start": start + i * (end - start) // len(parts),
+                "end": start + (i + 1) * (end - start) // len(parts),
+                "source": source,
+                "locked": False,
+            }
+        )
+    for w in words or []:
+        w["id"] = uid()
+    if words:
+        full = "".join(w["text"] for w in words)
+        match = SequenceMatcher(None, full, text, autojunk=False)
+        mapping = {
+            a + i: b + i for a, b, n in match.get_matching_blocks() for i in range(n)
+        }
+        pos = 0
+        for w in words:
+            indices = {mapping.get(i) for i in range(pos, pos + len(w["text"]))}
+            pos += len(w["text"])
+            group = [
+                c
+                for c, m in zip(chars, parts)
+                if m.start() in indices and not c["text"].isspace()
+            ]
+            a, b = max(start, w["start"]), min(end, w["end"])
+            if b - a < len(group):
+                continue
+            for j, c in enumerate(group):
+                c.update(
+                    start=a + (b - a) * j // len(group),
+                    end=a + (b - a) * (j + 1) // len(group),
+                    wordId=w["id"],
+                    source=w["source"] if len(group) == 1 else "estimated",
+                )
+    return {
+        "id": key,
+        "original": text,
+        "text": text,
+        "start": start,
+        "end": end,
+        "chars": chars,
+        "words": words or [],
+        "translations": {},
+        "locked": False,
+    }
+
+
+def locate(model):
+    from faster_whisper.utils import download_model
+
+    if model not in MODELS:
+        raise ValueError("Unknown model")
+    pointer = ROOT / "models" / (model + ".revision")
+    if pointer.exists():
+        from faster_whisper.utils import _MODELS
+        from huggingface_hub import snapshot_download
+
+        revision = pointer.read_text(encoding="ascii")
+        if not regex.fullmatch("[a-f0-9]{40}", revision):
+            raise ValueError("Invalid revision")
+        folder = Path(
+            snapshot_download(_MODELS[model], revision=revision, local_files_only=True)
+        )
+    else:
+        folder = Path(download_model(model, local_files_only=True))
+    if not all(
+        (folder / name).is_file()
+        for name in ["model.bin", "tokenizer.json", "config.json"]
+    ):
+        raise FileNotFoundError("Incomplete model. Download it again.")
+    return folder
+
+
+def status():
+    import platform
+
+    import psutil
+
+    data = {
+        "cpu": platform.processor(),
+        "threads": os.cpu_count(),
+        "ram": psutil.virtual_memory().total,
+        "modules": {
+            m: bool(find_spec(m)) for m in ["faster_whisper", "whisperx", "demucs"]
+        },
+        "models": {},
+        "zh": (ZH / "pytorch_model.bin").exists()
+        and (ZH / "pytorch_model.bin").stat().st_size == 1276296151,
+    }
+    if data["modules"]["faster_whisper"]:
+        import ctranslate2 as ct
+
+        data["cuda"] = ct.get_cuda_device_count()
+        data["compute"] = sorted(ct.get_supported_compute_types("cpu"))
+        for model in MODELS:
+            try:
+                path = locate(model)
+                data["models"][model] = {
+                    "path": str(path),
+                    "bytes": sum(
+                        f.stat().st_size for f in path.glob("*") if f.is_file()
+                    ),
+                }
+            except (OSError, FileNotFoundError):
+                data["models"][model] = None
+    return data
+
+
+def download(model):
+    from faster_whisper.utils import _MODELS
+    from huggingface_hub import hf_hub_download, model_info
+
+    if model == "zh":
+        repo = "jonatasgrosman/wav2vec2-large-xlsr-53-chinese-zh-cn"
+        for name in [
+            "config.json",
+            "preprocessor_config.json",
+            "vocab.json",
+            "special_tokens_map.json",
+            "pytorch_model.bin",
+        ]:
+            hf_hub_download(repo, name, revision=REV, local_dir=ZH)
+        if digest(ZH / "pytorch_model.bin") != SHA:
+            raise ValueError("Invalid Mandarin weights")
+    else:
+        if model not in MODELS:
+            raise ValueError("Unknown model")
+        info = model_info(_MODELS[model], files_metadata=True)
+        for f in info.siblings:
+            if f.rfilename in [
+                "model.bin",
+                "config.json",
+                "tokenizer.json",
+                "preprocessor_config.json",
+                "vocabulary.json",
+                "vocabulary.txt",
+            ]:
+                file = hf_hub_download(info.id, f.rfilename, revision=info.sha)
+                if f.lfs and digest(file) != f.lfs.sha256:
+                    raise ValueError("Weight checksum mismatch")
+        (ROOT / "models").mkdir(exist_ok=True, parents=True)
+        (ROOT / "models" / (model + ".revision")).write_text(info.sha, encoding="ascii")
+        locate(model)
+    return status()
+
+
+def transcribe(audio, p, report):
+    from faster_whisper import WhisperModel
+
+    model = WhisperModel(
+        str(locate(p["model"])),
+        device=p["device"],
+        compute_type=p.get("compute", "default"),
+        cpu_threads=p.get("threads", 0),
+        local_files_only=True,
+    )
+    segments, info = model.transcribe(
+        audio,
+        language=p.get("language") or None,
+        word_timestamps=True,
+        vad_filter=p.get("vad", False),
+        beam_size=p.get("beam", 5),
+        initial_prompt=p.get("prompt") or None,
+        temperature=p.get("temperature", 0.0),
+    )
+    lines = []
+    for s in segments:
+        if s.text.strip() and s.end > s.start:
+            words = [
+                {
+                    "text": w.word,
+                    "start": us(w.start),
+                    "end": us(w.end),
+                    "probability": w.probability,
+                    "source": "whisper",
+                }
+                for w in s.words or []
+                if w.end > w.start
+            ]
+            lines.append(line(s.text, us(s.start), us(s.end), words))
+            report({"seconds": s.end, "duration": info.duration})
+    if not lines:
+        raise ValueError(
+            "No speech detected. Try disabling VAD or adding lyrics manually."
+        )
+    return {"lines": lines, "language": info.language}
+
+
+def apply_alignment(row, aligned, dictionary):
+    original = row["chars"]
+    a = "".join(x["char"] for x in aligned)
+    b = row["text"]
+    mapping = {
+        j + k: i + k
+        for i, j, n in SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks()
+        for k in range(n)
+    }
+    offset = 0
+    for c in original:
+        idx = mapping.get(offset)
+        offset += len(c["text"])
+        if idx is None or c["locked"] or c["text"].lower() not in dictionary:
+            continue
+        item = aligned[idx]
+        if "start" in item and "end" in item:
+            start, end = (
+                max(row["start"], us(item["start"])),
+                min(row["end"], us(item["end"])),
+            )
+            if start < end:
+                c.update(
+                    start=start,
+                    end=end,
+                    source="acoustic",
+                    confidence=item.get("score"),
+                )
+    return row
+
+
+def align(audio, p, report):
+    import nltk
+    import whisperx
+
+    lang = p.get("language") or "zh"
+    device = p["device"]
+    if device == "cuda":
+        import torch
+
+        if not torch.cuda.is_available():
+            raise RuntimeError(
+                "This PyTorch build cannot use CUDA. Choose CPU for alignment."
+            )
+    if lang == "zh" and (
+        not (ZH / "pytorch_model.bin").exists()
+        or digest(ZH / "pytorch_model.bin") != SHA
+    ):
+        raise ValueError("Download or verify Mandarin alignment weights first")
+    nltk.data.path.insert(0, str(Path(__file__).parent / "nltk_data"))
+    nltk.data.find("tokenizers/punkt_tab/english/")
+    model, meta = whisperx.load_align_model(
+        lang, device, model_name=str(ZH) if lang == "zh" else None
+    )
+    sound = whisperx.load_audio(audio)
+    rows = p["lines"]
+    for k, row in enumerate(rows):
+        if row["locked"]:
+            continue
+        seg = {
+            "start": row["start"] / 1e6,
+            "end": row["end"] / 1e6,
+            "text": row["text"],
+        }
+        result = whisperx.align(
+            [seg], model, meta, sound, device, return_char_alignments=True
+        )
+        apply_alignment(
+            row,
+            [c for s in result["segments"] for c in s.get("chars") or []],
+            meta["dictionary"],
+        )
+        report({"line": k + 1, "total": len(rows)})
+    return rows
+
+
+def execute(cmd, p, report):
+    if cmd == "install":
+        import subprocess
+
+        engine = Path(__file__).parent
+        dest = ROOT / "optional"
+        dest.mkdir(exist_ok=True, parents=True)
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-m",
+                "pip",
+                "install",
+                "--isolated",
+                "--only-binary=:all:",
+                "--no-deps",
+                "--upgrade",
+                "--find-links",
+                str(engine),
+                "--target",
+                str(dest),
+                "-r",
+                str(
+                    engine
+                    / (
+                        "requirements-cuda.lock"
+                        if p.get("cuda")
+                        else "requirements-demucs.lock"
+                    )
+                ),
+            ],
+            check=False,
+            capture_output=True,
+            creationflags=0x08000000,
+        )
+        if result.returncode:
+            raise RuntimeError(result.stderr.decode(errors="replace")[-600:])
+        return True
+    if cmd == "provider":
+        result = p["result"]
+        lines = []
+        for seg in result["segments"]:
+            words = [
+                {
+                    "text": w["word"],
+                    "start": us(w["start"]),
+                    "end": us(w["end"]),
+                    "source": "provider",
+                }
+                for w in result.get("words", [])
+                if seg["start"] <= w["start"] < seg["end"]
+            ]
+            lines.append(line(seg["text"], us(seg["start"]), us(seg["end"]), words))
+        return lines
+    if cmd == "status":
+        return status()
+    if cmd == "download":
+        return download(p["model"])
+    if cmd == "line":
+        return line(p["text"], p["start"], p["end"])
+    if cmd == "pinyin":
+        for row in p["lines"]:
+            seq = pinyin(row["text"], p["style"])
+            i = 0
+            for c in row["chars"]:
+                if not c.get("pyLocked"):
+                    c["pinyin"] = seq[i]
+                i += len(c["text"])
+        return p["lines"]
+    if cmd == "match":
+        from rapidfuzz.fuzz import ratio
+
+        rows = p["lines"]
+        cursor = 0
+        unmatched = []
+        for text in p["text"].splitlines():
+            if not text.strip():
+                continue
+            index = next(
+                (
+                    i
+                    for i in range(cursor, len(rows))
+                    if ratio(rows[i]["text"], text) >= 65
+                ),
+                None,
+            )
+            if (
+                index is None
+                or rows[index]["locked"]
+                or any(c["locked"] for c in rows[index]["chars"])
+            ):
+                unmatched.append(text)
+                continue
+            old = rows[index]
+            new = line(text, old["start"], old["end"])
+            new["original"] = old["original"]
+            rows[index] = new
+            cursor = index + 1
+        return {"lines": rows, "unmatched": unmatched}
+    audio = p["audio"]
+    if cmd == "transcribe":
+        return transcribe(audio, p, report)
+    if cmd == "align":
+        return align(audio, p, report)
+    if cmd == "separate":
+        from fractions import Fraction
+
+        import safetensors
+        import safetensors.torch as st
+        import torch
+        from demucs.apply import apply_model
+        from demucs.htdemucs import HTDemucs
+        from huggingface_hub import hf_hub_download
+        from scipy.io import wavfile
+
+        weights = hf_hub_download(
+            "adefossez/HTDemucs",
+            "955717e8.safetensors",
+            revision="bf35a81b663819a8255c8fefee17f9d812b786b5",
+        )
+        if (
+            digest(weights)
+            != "d9fa14133cfcc034a6758923bb3a8ca9f8dfd0b582134643bbf83f72c17576dd"
+        ):
+            raise ValueError("Invalid weights")
+        with safetensors.safe_open(weights, framework="pt") as f:
+            opts = json.loads(f.metadata()["kwargs"])
+        opts["segment"] = Fraction(39, 5)
+        net = HTDemucs(**opts)
+        net.load_state_dict(st.load_file(weights))
+        net.eval()
+        rate, x = wavfile.read(audio)
+        mix = torch.tensor(x.T, dtype=torch.float32) / 32768
+        mean, std = mix.mean(0).mean(), mix.mean(0).std().clamp_min(1e-6)
+        with torch.no_grad():
+            stems = (
+                apply_model(
+                    net, ((mix - mean) / std)[None], device=p["device"], shifts=0
+                )[0]
+                * std
+                + mean
+            )
+        voice = stems[net.sources.index("vocals")].cpu()
+        for name, signal in [("vocals", voice), ("instrumental", mix - voice)]:
+            wavfile.write(
+                Path(audio).with_name(name + ".wav"),
+                rate,
+                (signal.T.clamp(-1, 1) * 32767).short().numpy(),
+            )
+        return ["vocals", "instrumental"]
+    raise ValueError("Unsupported operation")
+
+
+def main():
+    out = sys.stdout
+    req = {}
+
+    def send(**payload):
+        print(
+            json.dumps(
+                dict(version=1, id=req.get("id"), job=req.get("job"), **payload),
+                allow_nan=False,
+            ),
+            file=out,
+            flush=True,
+        )
+
+    with contextlib.redirect_stdout(sys.stderr):
+        try:
+            req = json.loads(sys.stdin.readline())
+            if req["version"] != 1:
+                raise ValueError("Protocol version")
+            send(
+                result=execute(
+                    req["command"], req["params"], lambda x: send(progress=x)
+                )
+            )
+        except Exception as e:  # noqa: BLE001 - convert worker failures to protocol errors
+            send(error={"kind": type(e).__name__, "message": str(e)[:800]})
+
+
+if __name__ == "__main__":
+    main()

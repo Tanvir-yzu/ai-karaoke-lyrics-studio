@@ -1,0 +1,5 @@
+# Security review
+
+Trusted boundaries are the application binary, local account, Python dependencies, FFmpeg, model sources and explicitly chosen service endpoints. The main webview has restricted Tauri window permissions and asset access scoped to app media. Commands pass argument vectors to processes. Native dialogs select output locations. Credential targets derive from the provider base URL. The HTTP client disables redirects and requests native confirmation before cloud traffic.
+
+Remaining review items include hostile media and playlists, DNS resolution of compatible hosts, response-size limits, project schema validation, dependency provenance, installer signing and reliable descendant termination. Restrict use to trusted files and providers. This is an unsigned development build. No updaters, remote project imports or telemetry endpoints have been configured.

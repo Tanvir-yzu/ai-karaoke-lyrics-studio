@@ -1,0 +1,12 @@
+# Editor guide
+
+1. Click Import or drag media onto the window. The first audio stream supplies the clock. Select a different visual or audio in Media Library. Long imports may take time to transcode. Cached WAV audio, thumbnails and video proxies live outside the originals.
+2. Open AI Tools. Select source language, model and device. Transcribe locally, or choose Auto Generate for the enabled stages. Choose Alignment to run WhisperX or regenerate Pinyin separately. Saved transcription survives errors in later stages.
+3. Click a lyric to seek. Double-click for text, translations, timing in seconds and locks. A line lock excludes it from translation and alignment. Character edits lock those corrections. Unlock them before replacing the text. Use the plus control to add a line or Subtitles to import LRC. Plain text matches existing transcription in order. Review unmatched lines.
+4. Space toggles playback. Arrow keys step one frame. In Settings enable a playback loop on a selected line or preview guides. Drag a lyric block to move it, or drag the edges to scale its timing. Edits snap to 10 ms. Use scissors inside an unlocked line. Splitting requires new translations. Ctrl+Z and Ctrl+Y navigate history.
+5. Choose targets and style in Translation. Use API Management for credentials. Review each outbound request. Manually entered translations on unlocked lines can be replaced by regeneration.
+6. Select Templates, Style, Layout and Karaoke to customize the composition. Set the export resolution to change aspect ratio. The video fills the top area with center cropping. Shorter video loops. The original audio mix is used for export regardless of stem preview.
+7. Ctrl+S saves locally. Open My Projects to recover an earlier snapshot as a copy. The latest ten earlier versions are retained. File deletion in My Projects removes that project's revisions. Cached media is retained.
+8. Export Video opens encoding options. Test encoders on the current hardware or keep libx264. Choose a destination directory. The output gets a unique name. History & Usage shows the validated path. Keep the window open while encoding.
+
+If playback fails, import the source again. If GPU inference fails, use CPU INT8. If you see a model lookup failure, verify that the correct weights and optional packages exist. A new media selection can change the timeline duration. Check all timings before export.

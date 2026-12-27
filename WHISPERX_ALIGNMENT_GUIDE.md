@@ -1,0 +1,5 @@
+# Alignment
+
+Choose Alignment after transcription or after supplying bounded lines. The Mandarin integration uses jonatasgrosman/wav2vec2-large-xlsr-53-chinese-zh-cn at revision 99ccb2737be22b8bb50dcfcc39ad4d567fb90cfd. The PyTorch artifact is 1,276,296,151 bytes. Its SHA-256 is verified before use. The app passes each unlocked line's real interval to WhisperX with character output enabled.
+
+The worker maps returned characters in sequence and uses only valid acoustic times inside the line and in the alignment vocabulary. Unmatched characters and punctuation retain their earlier timing. Scores are model outputs when available. They do not measure error against a singer. Correct polyphonic pronunciation in Edit lyrics. Additional languages can require other alignment model downloads, subject to confirmation.
