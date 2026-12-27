@@ -24,9 +24,18 @@ def test_preserves_v1(tmp_path):
 
     original = snapshot(db)
     db.executescript((scripts / "002.sql").read_text())
+    db.execute(
+        "INSERT INTO jobs(id,project,kind,state) VALUES('j','a','align','interrupted')"
+    )
+    db.commit()
+    db.executescript((scripts / "003.sql").read_text())
     db.close()
     db = sqlite3.connect(path)
-    assert db.execute("PRAGMA user_version").fetchone() == (2,)
+    assert db.execute("PRAGMA user_version").fetchone() == (3,)
+    assert db.execute("SELECT state,model FROM jobs").fetchone() == (
+        "interrupted",
+        None,
+    )
     assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
     assert snapshot(db) == original
     db.close()

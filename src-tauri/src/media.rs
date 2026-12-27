@@ -96,6 +96,10 @@ async fn convert(s: &Studio, path: &Path, dest: &Path, args: &[&str]) -> R<()> {
 }
 #[tauri::command]
 pub async fn import_media(s: State<'_, Studio>, drop_files: bool) -> R<Vec<V>> {
+    let work = prepare_media(s.clone(), drop_files);
+    tokio::select! { result=work=>result,_=s.cloud_stop.notified()=>Err("Cancelled".into())}
+}
+async fn prepare_media(s: State<'_, Studio>, drop_files: bool) -> R<Vec<V>> {
     let extensions = [
         "mp3", "wav", "flac", "aac", "m4a", "ogg", "mp4", "mov", "mkv", "webm", "avi", "png",
         "jpg", "jpeg", "webp",
@@ -151,7 +155,12 @@ pub async fn import_media(s: State<'_, Studio>, drop_files: bool) -> R<Vec<V>> {
         }
         let wav = dir.join("audio.wav");
         let mut peaks = Vec::new();
+        let report = |step: &str| -> R<()> {
+            s.db.lock().map_err(err)?.execute("UPDATE jobs SET progress=?,updated=unixepoch() WHERE kind='import' AND state='running'",[step]).map_err(err)?;
+            Ok(())
+        };
         if audio.is_some() {
+            report("Extracting stereo WAV")?;
             convert(
                 &s,
                 &path,
@@ -164,6 +173,7 @@ pub async fn import_media(s: State<'_, Studio>, drop_files: bool) -> R<Vec<V>> {
                 .ok_or("No audio duration")?
                 .parse()
                 .map_err(err)?;
+            report("Measuring waveform")?;
             let bytes =
                 run(input(&s, &wav).args(["-ac", "1", "-ar", "1000", "-f", "s16le", "pipe:1"]))
                     .await?;
@@ -180,6 +190,7 @@ pub async fn import_media(s: State<'_, Studio>, drop_files: bool) -> R<Vec<V>> {
         }
         let thumb = dir.join("thumb.jpg");
         let src = if video.is_some() {
+            report("Preparing proxy")?;
             let src = dir.join(if image { "image.jpg" } else { "preview.mp4" });
             if image {
                 convert(&s, &path, &src, &["-frames:v", "1", "-q:v", "2"]).await?
@@ -206,6 +217,7 @@ pub async fn import_media(s: State<'_, Studio>, drop_files: bool) -> R<Vec<V>> {
                 )
                 .await?
             }
+            report("Preparing thumbnail")?;
             convert(&s, &src, &thumb, &["-frames:v", "1", "-vf", "scale=360:-2"]).await?;
             src
         } else {

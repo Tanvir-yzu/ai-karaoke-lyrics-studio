@@ -33,6 +33,7 @@ fn hash(input: impl AsRef<[u8]>) -> String {
     format!("{:x}", Sha256::digest(input))
 }
 struct Studio {
+    _ownership: Option<fs::File>,
     cloud_stop: tokio::sync::Notify,
     mix_slot: tokio::sync::Mutex<()>,
     cloud_slot: tokio::sync::Mutex<()>,
@@ -100,7 +101,7 @@ fn migrate(db: &Connection) -> R<()> {
     let version: i64 = db
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .map_err(err)?;
-    if version > 2 {
+    if version > 3 {
         return Err("Database requires a newer version".into());
     }
     db.execute_batch("PRAGMA journal_mode=WAL;PRAGMA foreign_keys=ON;")
@@ -113,6 +114,10 @@ fn migrate(db: &Connection) -> R<()> {
         db.execute_batch(include_str!("../migrations/002.sql"))
             .map_err(err)?
     }
+    if version < 3 {
+        db.execute_batch(include_str!("../migrations/003.sql"))
+            .map_err(err)?
+    }
     jobs::recover(db)
 }
 #[tauri::command]
@@ -120,6 +125,11 @@ fn project(s: State<Studio>, action: String, data: V) -> R<V> {
     let mut db = s.db.lock().map_err(err)?;
     let key = data["id"].as_str().unwrap_or("");
     match action.as_str() {
+        "cache_info" => db.query_row("SELECT count(*),COALESCE(sum(length(CAST(value AS BLOB))),0) FROM cache WHERE key!='policy-v1'",[],|r| Ok(json!({"count":r.get::<_,u64>(0)?,"bytes":r.get::<_,u64>(1)?}))).map_err(err),
+        "clear_results" => {
+            if rfd::MessageDialog::new().set_title("Clear cached AI results?").set_description("Removes cached responses including paid results. Saved project captions, models, media and budget settings are retained. Repeating cloud actions may incur charges.").set_buttons(rfd::MessageButtons::YesNo).show()!=rfd::MessageDialogResult::Yes{return Err("Cancelled".into())}
+            Ok(json!(db.execute("DELETE FROM cache WHERE key!='policy-v1'",[]).map_err(err)?))
+        }
         "list" | "history" | "revisions" => {
             let sql=match action.as_str(){"list"=>"SELECT json_object('id',id,'name',name,'updated',updated) FROM projects WHERE ? IS NOT NULL ORDER BY updated DESC,rowid DESC","history"=>"SELECT json_object('kind',kind,'detail',json(detail),'created',created) FROM history WHERE ? IS NOT NULL ORDER BY rowid DESC",_=>"SELECT data FROM revisions WHERE id=? ORDER BY rowid DESC LIMIT 10"};
             let mut stmt = db.prepare(sql).map_err(err)?;
@@ -382,6 +392,22 @@ fn main() {
         .setup(|app| {
             let root = app.path().app_local_data_dir()?;
             fs::create_dir_all(root.join("media"))?;
+            let ownership = if smoke().is_none() {
+                let lock = fs::File::options()
+                    .create(true)
+                    .truncate(false)
+                    .write(true)
+                    .read(true)
+                    .open(root.join("studio.lock"))?;
+                lock.try_lock().map_err(|_| {
+                    std::io::Error::other(
+                        "Studio already owns this workspace. Close the other window first.",
+                    )
+                })?;
+                Some(lock)
+            } else {
+                None
+            };
             let db = if smoke().is_some() {
                 Connection::open_in_memory()?
             } else {
@@ -389,6 +415,7 @@ fn main() {
             };
             migrate(&db).map_err(std::io::Error::other)?;
             app.manage(Studio {
+                _ownership: ownership,
                 root,
                 cloud_stop: Default::default(),
                 mix_slot: Default::default(),
@@ -409,8 +436,13 @@ fn main() {
                 } else {
                     "native"
                 };
+                let mode = if std::env::var("STUDIO_MULTILINGUAL").as_deref() == Ok("1") {
+                    "location.hash='multilingual';"
+                } else {
+                    ""
+                };
                 w.eval(format!(
-                    "import('/tests/{test}.ts').catch(e=>document.body.innerText=String(e))"
+                    "{mode}import('/tests/{test}.ts').catch(e=>document.body.innerText=String(e))"
                 ))
                 .expect("smoke");
             }
@@ -454,7 +486,7 @@ mod tests {
         assert_eq!(
             db.query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
                 .unwrap(),
-            2
+            3
         )
     }
 }

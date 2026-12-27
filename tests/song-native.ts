@@ -11,7 +11,10 @@ function show(s: string) {
   out.textContent = s;
 }
 async function testSong() {
-  const p = portable(await invoke("archive", { action: "fixture", data: {} }));
+  const multilingual = location.hash === "#multilingual";
+  const p = portable(
+    await invoke("archive", { action: "fixture", data: { multilingual } }),
+  );
   await project("save", p);
   const restored = await project<Project>("open", { id: p.id });
   useStudio.getState().load(restored);
@@ -24,12 +27,29 @@ async function testSong() {
   audio.pause();
   if (audio.currentTime < 18.5) throw Error("Song clock did not advance");
   const start = performance.now();
-  const path = await render(restored, show, () => false);
+  const results: string[] = [];
+  for (const targets of multilingual
+    ? [["Bengali", "English"], ["Bengali"], ["English"]]
+    : [restored.targets]) {
+    if (
+      multilingual &&
+      restored.lines.some((l) =>
+        targets.some((k) => !l.translations[k]?.trim()),
+      )
+    )
+      throw Error("Incomplete captions");
+    const path = await render(
+      { ...restored, targets },
+      (s) => show(targets.join("+") + " " + s),
+      () => false,
+    );
+    results.push(targets.join("+") + " " + path.split("\\").at(-1));
+  }
   show(
     "PASS " +
       Math.round((performance.now() - start) / 1000) +
       " s " +
-      path.split("\\").at(-1),
+      results.join("\n"),
   );
 }
 testSong().catch((e) => show("FAIL " + String(e).slice(0, 400)));

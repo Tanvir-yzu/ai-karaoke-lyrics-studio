@@ -221,7 +221,14 @@ pub async fn archive(s: State<'_, Studio>, action: String, data: V) -> R<V> {
     #[cfg(debug_assertions)]
     if action == "fixture" {
         if let Some(d) = smoke() {
-            return unpack(&root, &d.join("song.akls"));
+            return unpack(
+                &root,
+                &d.join(if data["multilingual"] == true {
+                    "Multilingual.akls"
+                } else {
+                    "song.akls"
+                }),
+            );
         }
     }
     #[cfg(debug_assertions)]
