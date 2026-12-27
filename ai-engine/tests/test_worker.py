@@ -128,3 +128,18 @@ def test_script_and_overlap():
     a, b = row["chars"]
     assert a["source"] == "acoustic" and a["text"] == "風"
     assert b["start"] == a["end"] == 700000 and b["source"] == "estimated"
+
+
+def test_missing_snapshot_names_model_and_stays_offline(monkeypatch, tmp_path):
+    import faster_whisper.utils
+    from huggingface_hub.errors import LocalEntryNotFoundError
+
+    def missing(model, *, local_files_only):
+        assert local_files_only
+        raise LocalEntryNotFoundError("No cached snapshot")
+
+    monkeypatch.setattr(w, "ROOT", tmp_path)
+    monkeypatch.setattr(faster_whisper.utils, "download_model", missing)
+    with pytest.raises(FileNotFoundError, match="medium.*AI Model Manager"):
+        w.locate("medium")
+    assert w.status()["models"]["medium"] is None

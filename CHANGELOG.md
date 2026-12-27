@@ -1,5 +1,10 @@
 # Change log
 
+## 0.3.4 development
+
+- Check for missing Faster-Whisper models before local transcription, Auto Generate and CUDA testing. Offer an approved download or list the installed alternatives.
+- Restrict CPU retry prompts to GPU failures and identify missing local snapshots by model name.
+
 ## 0.3.3 development
 
 - Wrap long lyrics with their Pinyin and timed highlights in the preview and export. Balance translation and in-video subtitle lines, and show complete lyrics in the project list.

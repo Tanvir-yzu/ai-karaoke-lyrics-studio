@@ -37,6 +37,41 @@ export type Status = {
   >;
   zh: boolean;
 };
+export async function ensureModel(
+  model: string,
+  busy?: (note: string) => void,
+) {
+  busy?.("Checking local model…");
+  const { models } = await worker<Status>("status");
+  if (models[model]) return true;
+  const installed = Object.keys(models).filter((name) => models[name]);
+  const alternative = installed.length
+    ? "Cancel to select an installed model (" + installed.join(", ") + ")."
+    : "Cancel to import a model in AI Model Manager.";
+  if (
+    !confirm(
+      "Faster-Whisper " +
+        model +
+        " is missing or incomplete. Download and verify it from Hugging Face? This may use several GB.\n" +
+        alternative,
+    )
+  )
+    return false;
+  busy?.("Downloading Faster-Whisper " + model + "…");
+  const result = await worker<Status>("download", { model });
+  if (!result.models[model])
+    throw Error(
+      "Model verification failed. Open AI Model Manager to check " +
+        model +
+        ".",
+    );
+  return true;
+}
+export function gpuFailure(error: unknown) {
+  return /\b(?:cuda\w*|cublas\w*|cudnn\w*|nvrtc\w*|gpu|float16)\b/i.test(
+    String(error),
+  );
+}
 function ready(media: HTMLVideoElement, event: string) {
   return new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => done(false), 15000);

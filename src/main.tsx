@@ -59,7 +59,16 @@ import {
   type Line,
   type Project,
 } from "./model";
-import { gateway, loadFonts, project, render, url, worker } from "./services";
+import {
+  ensureModel,
+  gpuFailure,
+  gateway,
+  loadFonts,
+  project,
+  render,
+  url,
+  worker,
+} from "./services";
 import { paint } from "./paint";
 import { Timeline, Wave } from "./Timeline";
 import {
@@ -478,6 +487,11 @@ function Studio() {
         vad: p.vad,
         vocals: p.vocals,
       };
+      if (
+        (op === "auto" || op === "transcribe") &&
+        (!(await ensureModel(params.model, Busy)) || cancel.current)
+      )
+        return;
       if (op === "separate" || (op === "auto" && p.vocals && !song.stems)) {
         if (
           !confirm(
@@ -543,6 +557,7 @@ function Studio() {
             async (e) => {
               if (
                 params.device !== "cuda" ||
+                !gpuFailure(e) ||
                 cancel.current ||
                 !confirm(String(e) + "\nRetry on CPU using INT8?")
               )
@@ -1026,7 +1041,7 @@ function Studio() {
       );
     return (
       <div className="stack">
-        <h3>AI Karaoke Lyrics Studio · 0.3.3</h3>
+        <h3>AI Karaoke Lyrics Studio · 0.3.4</h3>
         <p>
           Windows development build. Faster-Whisper, WhisperX, Pypinyin and
           FFmpeg run locally. Translation requires a provider account.
@@ -1041,7 +1056,7 @@ function Studio() {
           <span>
             <Play fill="white" />
           </span>
-          AI Karaoke Lyrics Studio <small>v0.3.3 dev</small>
+          AI Karaoke Lyrics Studio <small>v0.3.4 dev</small>
         </div>
         <label className="projectName">
           Project{" "}

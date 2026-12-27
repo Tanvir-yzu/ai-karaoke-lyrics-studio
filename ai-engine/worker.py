@@ -206,6 +206,19 @@ def manage(cmd, p, report):
 
 
 def locate(model):
+    from huggingface_hub.errors import LocalEntryNotFoundError
+
+    try:
+        folder = cached_model(model)
+    except (LocalEntryNotFoundError, FileNotFoundError) as exc:
+        raise FileNotFoundError(
+            f"Faster-Whisper {model} is missing or incomplete. "
+            "Download it in AI Model Manager or select an installed model."
+        ) from exc
+    return folder
+
+
+def cached_model(model):
     from faster_whisper.utils import download_model
 
     if model not in MODELS:
@@ -272,6 +285,7 @@ def status():
 
 
 def download(model, report):
+    os.environ.setdefault("HF_HUB_DOWNLOAD_TIMEOUT", "90")
     from faster_whisper.utils import _MODELS
     from huggingface_hub import hf_hub_download, model_info
 

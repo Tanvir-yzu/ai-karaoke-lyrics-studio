@@ -21,7 +21,7 @@ import {
   type Style,
   type Line,
 } from "./model";
-import { gateway, worker, type Status } from "./services";
+import { ensureModel, gateway, worker, type Status } from "./services";
 export const providers = ["DeepSeek", "Gemini", "OpenAI", "Compatible"];
 export const languages = [
   "Bengali",
@@ -766,6 +766,7 @@ export function Inspector({
             <B
               onClick={() =>
                 run("Testing Faster-Whisper on CUDA…", async () => {
+                  if (!(await ensureModel(p.model))) return;
                   await worker("test_cuda", { model: p.model });
                   edit({ device: "cuda", compute: "float16" });
                 })

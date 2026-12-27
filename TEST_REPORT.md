@@ -1,5 +1,12 @@
 # Verification report · Windows 11 x64 · 2026-12-27
 
+## 0.3.4 model availability
+
+- On 2026-12-28 the default transfer timed out. Resumed the Medium weights using HTTP ranges from Hugging Face, checked the published SHA-256 and installed revision 08e178d48790749d25932bbc082711ddcfdfbc4f in the user cache. With HF_HUB_OFFLINE=1 the release worker recognized Medium and returned 18 timestamped words on a Mandarin speech sample on both CUDA FP16 and CPU INT8. The installer upgrade and complete in-app download path remain untested.
+
+- Reproduced a missing Medium snapshot offline in the release worker. Verified the error identifies the selected model and directs the user to AI Model Manager. Cached Small passed CUDA inference.
+- 23 frontend tests and 13 Python engine tests passed. Cases cover offline model lookup, cancellation, an approved download with a simulated worker, cached model use and GPU error classification.
+
 ## 0.3.3 caption layout
 
 - Compared a frame from each of 16 Mandarin lines with Bengali translations at 471 x 837 and 1080 x 1920 using the shared Canvas renderer in Chrome. Text fragments and coordinates agreed within 0.02 project pixels. Across both sizes 9,358 text draws stayed within the horizontal margin tolerance and canvas height.
