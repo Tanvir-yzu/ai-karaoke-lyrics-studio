@@ -11,7 +11,7 @@ function show(s: string) {
   out.textContent = s;
 }
 async function testSong() {
-  const multilingual = location.hash === "#multilingual";
+  const multilingual = ["#multilingual", "#review"].includes(location.hash);
   const p = portable(
     await invoke("archive", { action: "fixture", data: { multilingual } }),
   );
@@ -26,6 +26,10 @@ async function testSong() {
   await new Promise((r) => setTimeout(r, 1500));
   audio.pause();
   if (audio.currentTime < 18.5) throw Error("Song clock did not advance");
+  if (location.hash === "#review") {
+    out.remove();
+    return;
+  }
   const start = performance.now();
   const results: string[] = [];
   for (const targets of multilingual

@@ -437,7 +437,11 @@ fn main() {
                     "native"
                 };
                 let mode = if std::env::var("STUDIO_MULTILINGUAL").as_deref() == Ok("1") {
-                    "location.hash='multilingual';"
+                    if std::env::var("STUDIO_PREVIEW").as_deref() == Ok("1") {
+                        "location.hash='review';"
+                    } else {
+                        "location.hash='multilingual';"
+                    }
                 } else {
                     ""
                 };

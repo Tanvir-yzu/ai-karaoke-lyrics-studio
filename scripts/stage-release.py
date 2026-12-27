@@ -22,25 +22,28 @@ for directory in ("bin", "engine", "python"):
         if not src.is_file():
             continue
         rel = src.relative_to(resources)
-        if src.suffix.lower() in {
-            ".akls",
-            ".mp4",
-            ".wav",
-            ".mp3",
-            ".safetensors",
-            ".ckpt",
-            ".pt",
-            ".pem",
-            ".key",
-            ".pfx",
-            ".sqlite",
-            ".env",
-        } or src.name in {"model.bin", "pytorch_model.bin"}:
-            if (
-                rel.as_posix() != "python/packages/pip/_vendor/certifi/cacert.pem"
-                or b"PRIVATE KEY" in src.read_bytes()
-            ):
-                raise ValueError("Unexpected private or model asset in resources")
+        if (
+            src.suffix.lower()
+            in {
+                ".akls",
+                ".mp4",
+                ".wav",
+                ".mp3",
+                ".safetensors",
+                ".ckpt",
+                ".pt",
+                ".pem",
+                ".key",
+                ".pfx",
+                ".sqlite",
+                ".env",
+            }
+            or src.name in {"model.bin", "pytorch_model.bin"}
+        ) and (
+            rel.as_posix() != "python/packages/pip/_vendor/certifi/cacert.pem"
+            or b"PRIVATE KEY" in src.read_bytes()
+        ):
+            raise ValueError("Unexpected private or model asset in resources")
         size = src.stat().st_size
         if (
             "__pycache__" in rel.parts

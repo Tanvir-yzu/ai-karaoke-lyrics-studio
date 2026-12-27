@@ -309,6 +309,39 @@ pub async fn archive(s: State<'_, Studio>, action: String, data: V) -> R<V> {
 mod tests {
     use super::*;
     #[test]
+    #[ignore = "Needs the user's private local projects"]
+    fn local_translations() {
+        let d = tempfile::tempdir().unwrap();
+        let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join(".local");
+        let a = unpack(d.path(), &source.join("song.akls")).unwrap();
+        let b = unpack(d.path(), &source.join("Multilingual.akls")).unwrap();
+        let lines = a["lines"].as_array().unwrap();
+        assert_eq!(lines.len(), 40);
+        assert_eq!(b["lines"].as_array().unwrap().len(), lines.len());
+        for (i, line) in lines.iter().enumerate() {
+            let mut new = b["lines"][i].clone();
+            for lang in ["Bengali", "English"] {
+                assert!(new["translations"][lang]
+                    .as_str()
+                    .is_some_and(|v| !v.is_empty()))
+            }
+            new["translations"] = line["translations"].clone();
+            assert!(new == *line, "Unexpected mutation at row {i}");
+        }
+        for name in ["audio.wav", "instrumental.wav", "vocals.wav"] {
+            let read = |p: &V| {
+                hash(
+                    fs::read(Path::new(p["assets"][0]["dir"].as_str().unwrap()).join(name))
+                        .unwrap(),
+                )
+            };
+            assert_eq!(read(&a), read(&b));
+        }
+    }
+    #[test]
     fn portable() {
         let d = tempfile::tempdir().unwrap();
         let root = d.path();
