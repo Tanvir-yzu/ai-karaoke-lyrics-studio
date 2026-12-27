@@ -142,6 +142,22 @@ fn pack(root: &Path, output: &Path, project: &V, include: bool) -> R<()> {
     file.persist_noclobber(output).map_err(err)?;
     Ok(())
 }
+fn verify_member(path: &Path, name: &str) -> R<()> {
+    let mut prefix = [0; 12];
+    fs::File::open(path)
+        .map_err(err)?
+        .read_exact(&mut prefix)
+        .map_err(err)?;
+    let ok = match name {
+        "preview.mp4" => &prefix[4..8] == b"ftyp",
+        "image.jpg" | "thumb.jpg" => prefix.starts_with(&[255, 216, 255]),
+        _ => (&prefix[..4] == b"RIFF" || &prefix[..4] == b"RF64") && &prefix[8..12] == b"WAVE",
+    };
+    if !ok {
+        return Err(format!("Unexpected format for {name}"));
+    }
+    Ok(())
+}
 fn unpack(root: &Path, input: &Path) -> R<V> {
     let mut file = fs::File::open(input).map_err(err)?;
     if file.metadata().map_err(err)?.len() > LIMIT {
@@ -170,13 +186,26 @@ fn unpack(root: &Path, input: &Path) -> R<V> {
         let staging = stage.path().join(&key);
         if include {
             fs::create_dir(&staging).map_err(err)?;
+            let asset = &project["assets"][i];
             for name in NAMES {
+                let required = match name {
+                    "audio.wav" => asset["audio"].is_object(),
+                    "preview.mp4" => asset["kind"] == "video",
+                    "image.jpg" => asset["kind"] == "image",
+                    "thumb.jpg" => asset["video"].is_object(),
+                    _ => asset["stems"] == true,
+                };
                 let len = length(&mut file, LIMIT)?;
+                if required != (len > 0) {
+                    return Err(format!("Unexpected inventory for {name}"));
+                }
                 if len == 0 {
                     read_part(&mut file, &mut std::io::sink(), 0)?
                 } else {
                     let mut output = fs::File::create_new(staging.join(name)).map_err(err)?;
                     read_part(&mut file, &mut output, len)?;
+                    drop(output);
+                    verify_member(&staging.join(name), name)?;
                 }
             }
             moves.push((staging, dir.clone()))
@@ -285,7 +314,7 @@ mod tests {
         let root = d.path();
         let k = hash("file");
         fs::create_dir(root.join(&k)).unwrap();
-        fs::write(root.join(&k).join("audio.wav"), b"test bytes").unwrap();
+        fs::write(root.join(&k).join("audio.wav"), b"RIFF0000WAVEtest bytes").unwrap();
         let v = json!({"version":1,"audio":k,"assets":[{"id":k,"kind":"audio","audio":{}}],"lines":[{"text":"歌曲"}]});
         let path = root.join("test.akls");
         pack(root, &path, &v, true).unwrap();
@@ -294,8 +323,12 @@ mod tests {
         assert_ne!(copy["audio"], k);
         assert_eq!(
             fs::read(copy["assets"][0]["src"].as_str().unwrap()).unwrap(),
-            b"test bytes"
+            b"RIFF0000WAVEtest bytes"
         );
+        fs::write(root.join(&k).join("audio.wav"), b"not valid WAV content").unwrap();
+        let bad = root.join("bad.akls");
+        pack(root, &bad, &v, true).unwrap();
+        assert!(unpack(root, &bad).is_err());
         let mut bytes = fs::read(&path).unwrap();
         *bytes.last_mut().unwrap() ^= 1;
         fs::write(&path, bytes).unwrap();

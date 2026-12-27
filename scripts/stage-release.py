@@ -1,0 +1,73 @@
+"""Stage runtime files in a fresh isolated directory before invoking NSIS."""
+
+import json
+import shutil
+import tempfile
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[1]
+resources = root / ".local/resources"
+target = Path(tempfile.mkdtemp(dir=root / ".local", prefix="bundle-"))
+config = json.loads((root / "src-tauri/installer.conf.json").read_text())
+manifest = config["bundle"]["resources"]
+omitted = 0
+kept = 0
+for directory in ("bin", "engine", "python"):
+    origin = resources / directory
+    if not origin.is_dir():
+        raise FileNotFoundError(origin)
+    for src in origin.rglob("*"):
+        if src.is_symlink() or src.is_junction():
+            raise ValueError("Unexpected resource link")
+        if not src.is_file():
+            continue
+        rel = src.relative_to(resources)
+        if src.suffix.lower() in {
+            ".akls",
+            ".mp4",
+            ".wav",
+            ".mp3",
+            ".safetensors",
+            ".ckpt",
+            ".pt",
+            ".pem",
+            ".key",
+            ".pfx",
+            ".sqlite",
+            ".env",
+        } or src.name in {"model.bin", "pytorch_model.bin"}:
+            if (
+                rel.as_posix() != "python/packages/pip/_vendor/certifi/cacert.pem"
+                or b"PRIVATE KEY" in src.read_bytes()
+            ):
+                raise ValueError("Unexpected private or model asset in resources")
+        size = src.stat().st_size
+        if (
+            "__pycache__" in rel.parts
+            or src.suffix.lower() in {".pyc", ".pyo", ".pyi", ".pdb"}
+            or (
+                "packages" in rel.parts
+                and ("tests" in rel.parts or "test" in rel.parts)
+                and not any(
+                    x in src.name.lower() for x in ("license", "copying", "notice")
+                )
+            )
+        ):
+            omitted += size
+            continue
+        dst = target / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst)
+        kept += size
+    del manifest["../.local/resources/" + directory + "/"]
+    manifest["../.local/" + target.name + "/" + directory + "/"] = directory + "/"
+for name in (
+    "bin/ffmpeg.exe",
+    "bin/ffprobe.exe",
+    "python/python.exe",
+    "python/python312.zip",
+    "engine/FFmpeg-LICENSE.txt",
+):
+    assert (target / name).is_file()
+(root / ".local/staged.json").write_text(json.dumps(config), encoding="utf8")
+print(target.name, "staged", kept, "omitted", omitted)

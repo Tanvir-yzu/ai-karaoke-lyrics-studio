@@ -11,6 +11,8 @@ app = Path(os.environ["LOCALAPPDATA"]) / "AI Karaoke Lyrics Studio"
 data = app.parent / "studio.karaoke.lyrics"
 if "--staged" in sys.argv:
     app = Path("src-tauri/target/release").resolve()
+if "--runtime" in sys.argv:
+    app = Path(sys.argv[sys.argv.index("--runtime") + 1]).resolve()
 for tool in ["ffmpeg", "ffprobe"]:
     subprocess.run(
         [app / "bin" / (tool + ".exe"), "-version"],
@@ -32,7 +34,18 @@ def call(name, **params):
     start = time.monotonic()
     req = {"command": name, "version": 1, "id": "test", "job": "test", "params": params}
     result = subprocess.run(
-        [app / "python/python.exe", "-I", "-X", "utf8", app / "engine/worker.py"],
+        [
+            app / "python/python.exe",
+            "-B",
+            "-I",
+            "-X",
+            "utf8",
+            (
+                Path("ai-engine/worker.py").resolve()
+                if "--runtime" in sys.argv
+                else app / "engine/worker.py"
+            ),
+        ],
         input=json.dumps(req).encode(),
         env=env,
         capture_output=True,
