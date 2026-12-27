@@ -1,5 +1,12 @@
 # Verification report · Windows 11 x64 · 2026-12-27
 
+## 0.3.1 export fix
+
+- Reproduced a font loading NetworkError with production assets under the desktop custom protocol. After disabling asset inlining, a one-second render with the same multilingual text passed under that protocol. The production build verified 230 local font references.
+- Rendered a 90.629-second project in the development WebView. FFmpeg decoded the entire H.264 and AAC file successfully. FFprobe counted 2,718 frames at 1080 x 1920 and 30 fps. Chrome direct file playback stalled intermittently during seek testing. An embedded HTML video played all three normal-speed samples and the entire file at double speed with zero dropped frames.
+- 15 frontend tests, 60 synchronization checks and 13 Rust tests passed. Three Rust tests were ignored.
+- Built the unsigned x64 NSIS installer (324,689,703 bytes). Installation and upgrade remain untested.
+
 ## 0.3 development
 
 Started from clean 077c2df. Repeated baseline 10 frontend, 13 Python and 11 Rust checks successfully. DeepSeek discovery authenticated and returned two models. The two specifically authorized translation checks used one original Chinese classroom sentence. The live Bengali result used 104 input and 45 output tokens. English used 104 and 33. Both returned source-preserving arrays accepted by the application validator. The test exercised request construction, authenticated transport and response parsing. No user media or lyrics were sent. App cache, native consent, billing attribution and live failure paths require separate testing. No more paid calls are authorized.

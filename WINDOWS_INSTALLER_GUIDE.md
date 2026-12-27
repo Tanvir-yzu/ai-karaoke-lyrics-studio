@@ -1,6 +1,6 @@
 # Windows installation
 
-For Windows 11 x64 use the per-user installer under src-tauri/target/release/bundle/nsis named AI Karaoke Lyrics Studio_0.3.0_x64-setup.exe. This unsigned test build includes Python, Faster-Whisper, Pinyin, FFmpeg, FFprobe, fonts and templates. WebView2 is required. There is no Node or Rust requirement on the target computer.
+For Windows 11 x64 use the per-user installer under src-tauri/target/release/bundle/nsis named AI Karaoke Lyrics Studio_0.3.1_x64-setup.exe. This unsigned test build includes Python, Faster-Whisper, Pinyin, FFmpeg, FFprobe, fonts and templates. WebView2 is required. There is no Node or Rust requirement on the target computer.
 
 This package is for evaluation only. Close other versions first and back up user data. The Start Menu entry opens %LOCALAPPDATA%\AI Karaoke Lyrics Studio\karaoke-studio.exe. Project storage and optional packages are in %LOCALAPPDATA%\studio.karaoke.lyrics. Other model caches can reside under the user profile.
 
@@ -9,4 +9,4 @@ Use AI Model Manager for optional CPU packages or NVIDIA libraries. Transcriptio
 For upgrade, close the app and run the newer NSIS setup. Keep a backup of the data directory. Use Windows Installed Apps for removal. Uninstallation has not been verified. Avoid selecting any option that removes application data if you need to retain local files. Do not install MSI and NSIS versions over each other.
 The older 0.1.1 WiX package is src-tauri/target/release/bundle/msi/AI Karaoke Lyrics Studio_0.1.1_x64_en-US.msi. It was built but has not been installed.
 
-Verify SHA-256 with Get-FileHash. The 0.3.0 evaluation installer digest is 620192211D54610B4DD30856898FEA6FE5A6D9383C50696DB9D41A33A8B034EF.
+Verify SHA-256 with Get-FileHash. The 0.3.1 evaluation installer digest is 884ECDC7ADED08781D5F1DDE6FBBC3C0BF518FB0FAA58B2750FDFAA8DD35CFAC.

@@ -1,5 +1,10 @@
 # Change log
 
+## 0.3.1 development
+
+- Ship caption fonts as local files so the desktop security policy allows export. Check the generated font references after each build.
+- Show the font name and weight when loading fails. The header Export Video button now starts export using current settings.
+
 ## 0.3.0 · development
 
 Added main visual, Chinese, Pinyin, Bengali and English clip clocks, shared split lanes, keyboard editing, waveform and thumbnail previews, character offset and selected Mandarin region alignment. Added resumable translation batches with consent and distinct style instructions, result cache management, single-owner queue recovery, model retry metadata, saved document drift detection and import cancellation. Upgraded SQLite to v3. The private multilingual project and videos remain outside Git. Improved NSIS staging and verified required runtime components. See TEST_REPORT.md for verification limits.

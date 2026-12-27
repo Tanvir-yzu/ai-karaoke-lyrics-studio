@@ -1026,7 +1026,7 @@ function Studio() {
       );
     return (
       <div className="stack">
-        <h3>AI Karaoke Lyrics Studio · 0.3.0</h3>
+        <h3>AI Karaoke Lyrics Studio · 0.3.1</h3>
         <p>
           Windows development build. Faster-Whisper, WhisperX, Pypinyin and
           FFmpeg run locally. Translation requires a provider account.
@@ -1041,7 +1041,7 @@ function Studio() {
           <span>
             <Play fill="white" />
           </span>
-          AI Karaoke Lyrics Studio <small>v0.3 dev</small>
+          AI Karaoke Lyrics Studio <small>v0.3.1 dev</small>
         </div>
         <label className="projectName">
           Project{" "}
@@ -1063,7 +1063,7 @@ function Studio() {
           <Save />
           Save
         </B>
-        <B variant="default" onClick={() => Tab("Export")}>
+        <B variant="default" onClick={exportVideo}>
           Export Video <Play fill="white" size={13} />
         </B>
         <div className="window">

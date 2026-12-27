@@ -98,6 +98,7 @@ export async function render(
       sources.set(l.id, vid);
     }
   }
+  progress("Loading caption fonts…");
   await loadFonts(p);
   const count = Math.ceil((sound.duration * p.fps) / S);
   if (
@@ -177,7 +178,15 @@ export async function loadFonts(p: Project) {
   await Promise.all(
     [p.style.font, "Noto Sans Bengali", "Noto Sans Arabic"].flatMap((f) =>
       [400, 700].map((w) =>
-        document.fonts.load(w + ' 40px "' + f + '"', content),
+        document.fonts.load(w + ' 40px "' + f + '"', content).catch(() => {
+          throw Error(
+            "Could not load the local font " +
+              f +
+              " (" +
+              w +
+              "). Check the installed app files or select a different caption font.",
+          );
+        }),
       ),
     ),
   );
