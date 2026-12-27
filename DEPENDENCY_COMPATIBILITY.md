@@ -10,6 +10,7 @@
 | Faster-Whisper / CTranslate2 | 1.2.1 / 4.9.5 | CPU INT8 and CUDA FP16 |
 | PyAV | 16.1.0 | Pinned after 19.1.0 rejected metadata_errors |
 | WhisperX | 3.8.6 | Torch and Torchaudio 2.8.0 CPU, Transformers 4.57.6 |
+| PyTorch GPU | Torch and torchaudio 2.11.0+cu128, torchvision 0.26.0+cu128 | Isolated overlay for Mandarin alignment and separation on RTX 4050 |
 | Demucs | 4.0.1 | HTDemucs via safetensors |
 | NVIDIA cuBLAS | 12.9.2.10 | Required for CTranslate2 FP16 here |
 | FFmpeg and FFprobe | 8.1.2 Gyan full | H.264 CPU and NVENC, AAC, probes |

@@ -1,4 +1,4 @@
-# Master specification audit · 0.3.0 development
+# Master specification audit · 0.3.2 development
 
 The 0.3 audit began with clean checkpoint 077c2df. No AGENTS.md was present. Baseline 503366f remains tagged. MASTER_PROMPT.md preserves the supplied original brief. The current audit includes the 0.3 code, staged runtime and tests. The table maps its numbered sections to evidence or remaining work. Verified refers to the named scope on this Windows PC. A row can contain several requirements at different stages.
 
@@ -22,7 +22,7 @@ The 0.3 audit began with clean checkpoint 077c2df. No AGENTS.md was present. Bas
 | 20 Credentials | Implemented and verified | Temporary Windows credential lifecycle and namespace checks passed. See SECURITY.md for residual risks. |
 | 21–22 Cost and reliability | Partially implemented | Usage.tsx, billing.rs and network.rs. Known-cost limits, history and safe discovery retries. Unknown charges and provider-specific live fault behavior remain. |
 | 23 Model manager | Partially implemented | Imported copies, checksums, default selection, revision display, file progress and device choices. Full shared-cache lifecycle, registry and interrupted transfer tests pending. |
-| 24 AI acceleration | Partially implemented | CPU INT8 and NVIDIA CUDA FP16 verified. GPU OOM retry, PyTorch GPU and other acceleration unverified. |
+| 24 AI acceleration | Partially implemented | CPU INT8 and NVIDIA CUDA FP16 verified. WhisperX Mandarin alignment and short Demucs separation passed on CUDA PyTorch. GPU OOM retry remains unverified. |
 | 25 Sidecar | Partially implemented | Isolated JSON protocol, lazy imports, cancellation and worker exit. Model reuse and process-tree guarantees outstanding. |
 | 26–27 Lyrics and timing editor | Partially implemented | Editor.tsx, timing.ts. Text, waveform, drag, taps, word and glyph edits, offsets, line loop, speed, stepping, re-estimation and locks. Selected character ranges, explicit shifts and lock-aware adjacent edits added. Extended interactive coverage and independent reference labels remain open. |
 | 28–29 Templates and fonts | Partially implemented | Ten style presets, saved styles, import and export, gradient, text effects and positioned layers. Mandarin, Bengali and English spot checked. RTL and all preset ratios pending. |

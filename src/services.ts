@@ -6,7 +6,9 @@ import { frameTime, paint } from "./paint";
 export const project = <T = void>(action: string, data: unknown = {}) =>
   invoke<T>("project", { action, data });
 export const worker = <T>(command: string, params: unknown = {}) =>
-  ["status", "provider", "line"].includes(command)
+  ["status", "provider", "line", "test_cuda", "test_alignment_cuda"].includes(
+    command,
+  )
     ? invoke<T>("worker", { command, params })
     : stage(
         command,

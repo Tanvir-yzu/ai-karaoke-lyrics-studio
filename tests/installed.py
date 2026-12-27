@@ -80,6 +80,13 @@ if "--cuda" in sys.argv:
         language="zh",
     )["lines"]
 
+if "--alignment-cuda" in sys.argv:
+    print(call("test_alignment_cuda"))
+    gpu = call("align", audio=audio, device="cuda", language="zh", lines=r["lines"])
+    matches = [c for row in gpu for c in row["chars"] if c["source"] == "acoustic"]
+    assert matches and all(0 <= c["start"] < c["end"] for c in matches)
+    print("CUDA aligned", len(matches))
+
 if "--region" in sys.argv:
     row = max(aligned, key=lambda r: len(r["chars"]))
     chosen = row["chars"][1:5]

@@ -1,5 +1,12 @@
 # Verification report · Windows 11 x64 · 2026-12-27
 
+## 0.3.2 CUDA alignment
+
+- Verified cached Windows CPython 3.12 CUDA wheels against the SHA-256 hashes in the official PyTorch index. Installed into a separate per-user directory. The in-app network installation path and installer upgrade have not been tested.
+- The release worker passed a GPU matrix calculation and produced 23 acoustic character timings on Mandarin speech with the RTX 4050 Laptop GPU. CPU alignment produced 23 and the CPU region test passed. Run python tests/installed.py --staged --cuda --alignment-cuda --region with the local fixtures and packages.
+- A separate local test of all 40 lines in a saved project copy returned 256 acoustic timings with positive durations after resetting the previous timing source flags in memory. No timing accuracy reference was supplied.
+- Verified CUDA Base and Small transcription, a short Demucs GPU separation and 1080 x 1920 NVENC encoding. Frontend tests passed (15), Python engine tests passed (12) and Rust tests passed (13 with 3 ignored).
+
 ## 0.3.1 export fix
 
 - Reproduced a font loading NetworkError with production assets under the desktop custom protocol. After disabling asset inlining, a one-second render with the same multilingual text passed under that protocol. The production build verified 230 local font references.

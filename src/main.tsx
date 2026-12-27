@@ -1026,7 +1026,7 @@ function Studio() {
       );
     return (
       <div className="stack">
-        <h3>AI Karaoke Lyrics Studio · 0.3.1</h3>
+        <h3>AI Karaoke Lyrics Studio · 0.3.2</h3>
         <p>
           Windows development build. Faster-Whisper, WhisperX, Pypinyin and
           FFmpeg run locally. Translation requires a provider account.
@@ -1041,7 +1041,7 @@ function Studio() {
           <span>
             <Play fill="white" />
           </span>
-          AI Karaoke Lyrics Studio <small>v0.3.1 dev</small>
+          AI Karaoke Lyrics Studio <small>v0.3.2 dev</small>
         </div>
         <label className="projectName">
           Project{" "}

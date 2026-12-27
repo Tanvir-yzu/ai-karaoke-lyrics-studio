@@ -202,6 +202,7 @@ export function Api({ fail }: { fail: (e: unknown) => void }) {
   );
 }
 export function ModelPage({ run }: { run: Run }) {
+  const [gpuName, setGpuName] = useState("");
   const [preferred, setPreferred] = useState(
     localStorage.getItem("defaultModel") || "base",
   );
@@ -225,8 +226,8 @@ export function ModelPage({ run }: { run: Run }) {
             {Math.round(status.ram / 2 ** 30)} GB RAM
           </p>
           <small>
-            {status.cuda || 0} CUDA devices detected. Test inference before
-            relying on GPU mode. CPU supports {status.compute?.join(", ")}.
+            {status.cuda || 0} CUDA devices detected. Faster-Whisper and
+            WhisperX use separate GPU libraries.
           </small>
           {Object.entries(status.modules).map(([k, v]) => (
             <div className="row" key={k}>
@@ -249,8 +250,43 @@ export function ModelPage({ run }: { run: Run }) {
                   });
               }}
             >
-              Install CUDA libraries
+              Install Faster-Whisper CUDA libraries
             </B>
+          )}
+          {status.cuda > 0 && status.modules.whisperx && (
+            <>
+              <B
+                onClick={() => {
+                  if (
+                    confirm(
+                      "Install CUDA PyTorch for WhisperX and Demucs from PyTorch in app storage? About 3 GB download. Keep 12 GB free during installation.",
+                    )
+                  )
+                    run("Installing CUDA PyTorch…", async () => {
+                      await worker("install", { torchCuda: true });
+                      setGpuName(await worker<string>("test_alignment_cuda"));
+                    });
+                }}
+              >
+                Install CUDA PyTorch for WhisperX
+              </B>
+              <B
+                onClick={() =>
+                  run("Testing CUDA PyTorch…", async () => {
+                    setGpuName(await worker<string>("test_alignment_cuda"));
+                    edit({ alignmentDevice: "cuda" });
+                  })
+                }
+              >
+                Test and enable CUDA alignment
+              </B>
+              {gpuName && (
+                <small>
+                  PyTorch GPU test passed on {gpuName}. Alignment device is{" "}
+                  {p.alignmentDevice}.
+                </small>
+              )}
+            </>
           )}
           {(!status.modules.whisperx || !status.modules.demucs) && (
             <B
@@ -727,6 +763,16 @@ export function Inspector({
             <h3>Local Faster-Whisper</h3>
             {lang}
             <label>Multilingual model{choose("model", models)}</label>
+            <B
+              onClick={() =>
+                run("Testing Faster-Whisper on CUDA…", async () => {
+                  await worker("test_cuda", { model: p.model });
+                  edit({ device: "cuda", compute: "float16" });
+                })
+              }
+            >
+              Test and enable CUDA transcription
+            </B>
             <B onClick={() => open("AI Model Manager")}>Manage local models</B>
             <label>
               Device
@@ -819,6 +865,10 @@ export function Inspector({
             <label>
               Alignment device{choose("alignmentDevice", ["cpu", "cuda"])}
             </label>
+            <small>
+              CUDA alignment requires GPU PyTorch. Test it in AI Model Manager.
+            </small>
+            <B onClick={() => open("AI Model Manager")}>Manage GPU libraries</B>
             {lang}
             <p>
               Align existing lyrics within each line’s time range. Locked

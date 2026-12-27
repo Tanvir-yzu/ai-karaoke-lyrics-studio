@@ -15,10 +15,11 @@ if os.environ.get("STUDIO_DATA"):
     option = Path(os.environ["STUDIO_DATA"]) / "optional"
     if option.is_dir():
         sys.path.insert(0, str(option))
-for directory in sys.path.copy():
-    bl = Path(directory) / "nvidia" / "cublas" / "bin"
-    if bl.is_dir():
-        os.environ["PATH"] = str(bl) + os.pathsep + os.environ["PATH"]
+for directory in reversed(sys.path):
+    for package in ("cublas", "cuda_nvrtc"):
+        bl = Path(directory) / "nvidia" / package / "bin"
+        if bl.is_dir():
+            os.environ["PATH"] = str(bl) + os.pathsep + os.environ["PATH"]
 import regex
 from pypinyin import Style, lazy_pinyin
 
@@ -28,6 +29,7 @@ ROOT = Path(
     )
 )
 ZH = ROOT / "models" / "zh"
+GPU_PACKAGES = ROOT / "torch-cu128-2.11"
 SHA = "de031fd4b29e0c0667e5346450fadfe1326c89936b888b59c4ede608db763ee4"
 REV = "99ccb2737be22b8bb50dcfcc39ad4d567fb90cfd"
 MODELS = ["tiny", "base", "small", "medium", "large-v2", "large-v3", "large-v3-turbo"]
@@ -429,13 +431,6 @@ def align(audio, p, report):
 
     lang = p.get("language") or "zh"
     device = p["device"]
-    if device == "cuda":
-        import torch
-
-        if not torch.cuda.is_available():
-            raise RuntimeError(
-                "This PyTorch build cannot use CUDA. Choose CPU for alignment."
-            )
     if lang == "zh" and (
         not (ZH / "pytorch_model.bin").exists()
         or digest(ZH / "pytorch_model.bin") != SHA
@@ -469,12 +464,54 @@ def align(audio, p, report):
     return rows
 
 
+def torch_gpu():
+    # Workers handle a single request. CPU jobs keep the original package path.
+    if GPU_PACKAGES.is_dir():
+        sys.path.insert(0, str(GPU_PACKAGES))
+    import torch
+
+    if not torch.cuda.is_available():
+        raise RuntimeError(
+            "WhisperX and Demucs need CUDA-enabled PyTorch. "
+            "Install it in AI Model Manager or select CPU."
+        )
+    return torch
+
+
 def execute(cmd, p, report):
+    if cmd == "test_alignment_cuda":
+        torch = torch_gpu()
+        x = torch.ones((16, 16), device="cuda")
+        if (x @ x)[0, 0].item() != 16:
+            raise RuntimeError("CUDA calculation failed")
+        return torch.cuda.get_device_name()
+    if cmd in ("align", "separate") and p.get("device") == "cuda":
+        torch_gpu()
+    if cmd == "test_cuda":
+        import numpy as np
+        from faster_whisper import WhisperModel
+
+        model = WhisperModel(
+            str(locate(p["model"])),
+            device="cuda",
+            compute_type="float16",
+            local_files_only=True,
+        )
+        segments, _ = model.transcribe(
+            np.zeros(16000, dtype=np.float32),
+            language="zh",
+            beam_size=1,
+            vad_filter=False,
+            word_timestamps=True,
+        )
+        list(segments)
+        return True
     if cmd == "install":
         import subprocess
 
         engine = Path(__file__).parent
-        dest = ROOT / "optional"
+        gpu = p.get("torchCuda")
+        dest = GPU_PACKAGES if gpu else ROOT / "optional"
         dest.mkdir(exist_ok=True, parents=True)
         result = subprocess.run(
             [
@@ -487,18 +524,33 @@ def execute(cmd, p, report):
                 "--only-binary=:all:",
                 "--no-deps",
                 "--upgrade",
-                "--find-links",
-                str(engine),
-                "--target",
-                str(dest),
-                "-r",
-                str(
-                    engine
-                    / (
-                        "requirements-cuda.lock"
-                        if p.get("cuda")
-                        else "requirements-demucs.lock"
-                    )
+                *(
+                    [
+                        "--no-cache-dir",
+                        "--index-url",
+                        "https://download.pytorch.org/whl/cu128",
+                        "torch==2.11.0+cu128",
+                        "torchaudio==2.11.0+cu128",
+                        "torchvision==0.26.0+cu128",
+                        "--target",
+                        str(dest),
+                    ]
+                    if gpu
+                    else [
+                        "--find-links",
+                        str(engine),
+                        "--target",
+                        str(dest),
+                        "-r",
+                        str(
+                            engine
+                            / (
+                                "requirements-cuda.lock"
+                                if p.get("cuda")
+                                else "requirements-demucs.lock"
+                            )
+                        ),
+                    ]
                 ),
             ],
             check=False,

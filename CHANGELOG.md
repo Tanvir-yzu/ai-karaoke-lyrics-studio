@@ -1,5 +1,10 @@
 # Change log
 
+## 0.3.2 development
+
+- Added an app-local CUDA PyTorch installation for WhisperX and Demucs. CPU jobs retain their existing packages.
+- Added separate GPU checks for PyTorch and Faster-Whisper and exposed both NVIDIA library paths to the worker.
+
 ## 0.3.1 development
 
 - Ship caption fonts as local files so the desktop security policy allows export. Check the generated font references after each build.

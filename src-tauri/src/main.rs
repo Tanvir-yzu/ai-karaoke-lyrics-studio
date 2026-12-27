@@ -192,6 +192,8 @@ async fn worker(app: AppHandle, s: State<'_, Studio>, command: String, mut param
             | "transcribe"
             | "align"
             | "status"
+            | "test_cuda"
+            | "test_alignment_cuda"
             | "install"
             | "download"
             | "import_model"
