@@ -1,2 +1,11 @@
-# Windows development plan
-Preserve the existing venv. Follow phases 0–14 in IMPLEMENTATION_STATUS.md in order of dependency. Require passing build and real workflow checks before release. No new weights, paid requests or transfers of media or lyrics without approval. Use cached Base and locally synthesized speech for offline tests. No source song, provider credentials or signing identity supplied.
+# Completion checklist from 503366f
+
+Checkpoint checkpoint-v0.1.1-503366f preserves the original clean tree. MASTER_PROMPT.md is the original user attachment. No AGENTS.md was present.
+
+1. P0 · Audit, regression baseline and preservation. Existing projects are v1 JSON documents, with user_version 1 in SQLite. Retain all data and settings.
+2. P0 · Isolate credentials, bound responses and endpoint destinations. Add consent, cancellation, usage attribution, estimates and controls before paid retry paths.
+3. P0 · Add transactional job history, restart recovery, explicit retry, concurrency limits and stage dependencies. Never silently resume a paid job.
+4. P1 · Portable projects and templates with bounded integrity checks, generated paths and media relinking.
+5. P1 · Shared editing and composition semantics, track controls, manual timing, provenance and verified rendering.
+6. P1 · Model lifecycle, offline AI regression, real encoder probes, performance and annotated fixtures.
+7. P2 · Update end-user and release documentation. Build evaluation installers only until approval, song, security and clean-host gates pass. Track detailed evidence in IMPLEMENTATION_STATUS.md and RELEASE_CHECKLIST.md.
