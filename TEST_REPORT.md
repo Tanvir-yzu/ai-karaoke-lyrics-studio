@@ -102,3 +102,7 @@ The 329997885-byte x64 NSIS build passed tests/check_installer.py, including CRC
 ## KaraFlow 0.4.3 development build
 
 39 frontend tests passed. A Chrome component check deselected English and verified that timed TXT, CSV and SRT download callbacks included Chinese text and Bengali translation with the expected cue range. Native save dialog interaction was not tested.
+
+## KaraFlow 0.5.0 development build
+
+41 frontend and 18 default Rust tests passed. The FFmpeg impulse test covers the full filter chain, preserved sample count, peak timing, limiter ceiling, a timeline mix and unchanged original bytes. A Chrome component check using a silent fixture and a test IPC adapter exercised the 12 sliders, preset, reset and Before and After playback from the two-second playhead. A separate preview and video sync test matched 60 frames. TypeScript, ESLint and Clippy passed. No clean-host install or subjective listening test was performed.

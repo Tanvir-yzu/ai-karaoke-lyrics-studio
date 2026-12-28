@@ -3,6 +3,7 @@ mod archive;
 mod billing;
 mod cloud;
 mod jobs;
+mod master;
 mod media;
 mod mix;
 mod network;

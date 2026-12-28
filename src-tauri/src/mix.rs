@@ -32,15 +32,36 @@ fn filters(clips: &[Clip]) -> R<String> {
     ))
 }
 #[tauri::command]
-pub async fn mix(s: State<'_, Studio>, asset: String, clips: Vec<Clip>) -> R<PathBuf> {
-    let original = s.folder(&asset)?.join("audio.wav");
-    if clips.is_empty() {
+pub async fn mix(
+    s: State<'_, Studio>,
+    asset: String,
+    clips: Vec<Clip>,
+    master: Option<master::Master>,
+) -> R<PathBuf> {
+    let work = render(&s, asset, clips, master);
+    tokio::select! {r=work=>r,_=s.cloud_stop.notified()=>Err("Cancelled".into())}
+}
+pub async fn render(
+    s: &Studio,
+    asset: String,
+    clips: Vec<Clip>,
+    master: Option<master::Master>,
+) -> R<PathBuf> {
+    let file = match master.as_ref().map(|m| m.stem.as_str()) {
+        None | Some("audio") => "audio.wav",
+        Some("vocals") => "vocals.wav",
+        Some("instrumental") => "instrumental.wav",
+        _ => return Err("Invalid audio source".into()),
+    };
+    let original = s
+        .folder(&asset)?
+        .join(if clips.is_empty() { file } else { "audio.wav" });
+    if clips.is_empty() && master.is_none() {
         return Ok(original);
     }
-    let filter = filters(&clips)?;
     let key = hash(format!(
-        "mix/{asset}/{}",
-        serde_json::to_string(&clips).map_err(err)?
+        "mix-v2/{asset}/{}",
+        serde_json::to_string(&(&clips, &master)).map_err(err)?
     ));
     let dir = s.folder(&key)?;
     fs::create_dir_all(&dir).map_err(err)?;
@@ -51,6 +72,15 @@ pub async fn mix(s: State<'_, Studio>, asset: String, clips: Vec<Clip>) -> R<Pat
     let _slot = s.mix_slot.lock().await;
     if dest.exists() {
         return Ok(dest);
+    }
+    let mut filter = if clips.is_empty() {
+        "[0:a]anull[out]".to_string()
+    } else {
+        filters(&clips)?
+    };
+    if let Some(master) = master {
+        let fx = master.filter(media::duration(s, &original).await?)?;
+        filter = filter.replace("[out]", &format!(",{fx}[out]"));
     }
     let mut cmd = s.binary("ffmpeg");
     cmd.args([

@@ -49,3 +49,16 @@ Open **Audio & Lyrics** from the sidebar. Upload selects a file from this comput
 In **Audio & Lyrics**, select **TXT - time, original and translations** for readable blocks or **CSV - time, original and translations** for spreadsheet columns. Select the saved languages under **Include translations** and check the first line preview before downloading. The count beside each language shows how many lines have translations. A missing translation appears as [missing] in timed TXT and an empty cell in CSV. Both formats include start and end times with milliseconds.
 
 SRT also supports language selection. No provider is called during export. Choose JSON for editable projects that need to preserve language names, original timing locks and manual corrections.
+
+## Audio Editor
+
+Choose Audio Editor in the sidebar or in Audio & Lyrics. Upload a track first. The editor processes the timeline mix if audio clips are present. Otherwise it processes the selected original, vocal or instrumental track. Edits apply to the whole project and leave the source files intact.
+
+1. Seek to a passage in the main preview, then open the editor. Try Vocal clarity, Warm mix, Room cleanup, Wide stereo or Soft ending.
+2. Adjust bass, presence and treble. Use low cut for rumble and noise reduction for steady background noise. Start with small changes.
+3. A compressor ratio of 1 switches compression off. Adjust threshold and output gain together. Stereo width at 100% keeps the original balance. The peak limiter operates on the processed PCM signal. Lossy encoders may introduce additional peaks.
+4. Compare Before and After. After renders the whole track locally and caches the result. Long files can take time and each different preview uses disk space. Click After again when controls change.
+5. Apply effects to save the settings in the project. Choose Edited audio under Audio & Lyrics for MP3 or WAV. Video export uses the same processed track. Original audio and unprocessed mixes remain available.
+6. Reset returns the controls to flat EQ with a -1 dB limiter. Remove effects bypasses processing completely. Cancel discards unapplied changes. Undo and redo work on applied settings.
+
+Use recordings you own or have permission to publish. Audio processing does not change who owns the recording or guarantee a claim-free upload.

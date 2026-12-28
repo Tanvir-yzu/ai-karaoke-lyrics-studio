@@ -260,6 +260,7 @@ pub async fn encoders(s: State<'_, Studio>) -> R<Vec<String>> {
 pub struct Export {
     #[serde(default)]
     clips: Vec<mix::Clip>,
+    master: Option<master::Master>,
     asset: String,
     width: u32,
     height: u32,
@@ -287,7 +288,7 @@ pub async fn begin(s: State<'_, Studio>, mut config: Export) -> R<bool> {
     {
         return Err("Invalid preset".into());
     }
-    let audio = mix::mix(s.clone(), c.asset.clone(), clips).await?;
+    let audio = mix::mix(s.clone(), c.asset.clone(), clips, c.master.clone()).await?;
     if !audio.exists() {
         return Err("Missing audio".into());
     }
@@ -479,12 +480,16 @@ pub async fn export_audio(
     asset: String,
     source: String,
     clips: Vec<mix::Clip>,
+    master: Option<master::Master>,
     ext: String,
 ) -> R<Option<PathBuf>> {
     if !matches!(ext.as_str(), "wav" | "mp3") {
         return Err("Unsupported format".into());
     }
-    if !matches!(source.as_str(), "audio" | "mix" | "vocals" | "instrumental") {
+    if !matches!(
+        source.as_str(),
+        "audio" | "mix" | "edited" | "vocals" | "instrumental"
+    ) {
         return Err("Invalid source".into());
     }
     let dir = s.folder(&asset)?;
@@ -499,7 +504,16 @@ pub async fn export_audio(
     let dest = file.path().with_extension(&ext);
     let work = async {
         let input = match source.as_str() {
-            "mix" => mix::mix(s.clone(), asset, clips).await?,
+            "mix" => mix::render(&s, asset, clips, None).await?,
+            "edited" => {
+                mix::render(
+                    &s,
+                    asset,
+                    clips,
+                    Some(master.ok_or("Apply audio effects first")?),
+                )
+                .await?
+            }
             "audio" | "instrumental" | "vocals" => dir.join(format!("{source}.wav")),
             _ => return Err("Unknown audio track".into()),
         };

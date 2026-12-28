@@ -6,11 +6,13 @@ import { useStudio } from "./model";
 import { mix } from "./Layers";
 
 export function Transfers({
+  editor,
   upload,
   lyrics,
   saveAudio,
   saveLyrics,
 }: {
+  editor: () => void;
   upload: () => void;
   lyrics: () => void;
   saveAudio: (source: string, ext: string) => void;
@@ -20,7 +22,7 @@ export function Transfers({
   const song = p.assets.find((a) => a.id === p.audio);
   const layered = mix(p).length > 0;
   const [source, setSource] = useState(
-    layered ? "mix" : song?.stems ? p.stem : "audio",
+    p.effects ? "edited" : layered ? "mix" : song?.stems ? p.stem : "audio",
   );
   const [format, setFormat] = useState("mp3");
   const languages = translationLanguages(p.lines, p.targets);
@@ -44,6 +46,7 @@ export function Transfers({
         <div className="row">
           <Music />
           <h3 className="grow">Audio</h3>
+          <B onClick={editor}>Audio Editor</B>
           <B onClick={upload}>
             <Upload />
             Upload audio
@@ -57,6 +60,7 @@ export function Transfers({
             value={source}
             onChange={(e) => setSource(e.target.value)}
           >
+            {p.effects && <option value="edited">Edited audio</option>}
             {layered && <option value="mix">Timeline mix</option>}
             <option value="audio">Original audio</option>
             {song?.stems && (

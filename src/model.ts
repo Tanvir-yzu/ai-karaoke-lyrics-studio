@@ -1,3 +1,4 @@
+import type { Effects } from "./effects";
 import { create } from "zustand";
 export const uid = (): string => crypto.randomUUID();
 export const S = 1000000;
@@ -145,6 +146,7 @@ export const fresh = () => ({
   targets: ["Bengali", "English"],
   mode: "Natural",
   vocals: false,
+  effects: null as Effects | null,
   stem: "audio",
   locked: false,
 });

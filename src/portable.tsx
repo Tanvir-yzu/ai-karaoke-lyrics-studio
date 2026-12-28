@@ -1,3 +1,4 @@
+import { effectSettings } from "./effects";
 import { patterns } from "./templates";
 import { z } from "zod";
 import { useState } from "react";
@@ -157,6 +158,7 @@ const schema = z.object({
   targets: z.array(s).max(32),
   language: s.max(16),
   locked: b,
+  effects: effectSettings.nullable().default(null),
   stem: z.enum(["audio", "vocals", "instrumental"]),
   layers: z
     .array(

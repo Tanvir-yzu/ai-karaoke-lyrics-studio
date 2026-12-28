@@ -1,3 +1,4 @@
+import { masterFor } from "./effects";
 import { mix, type MediaMap } from "./Layers";
 import { stage } from "./jobs";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
@@ -143,6 +144,7 @@ export async function render(
       config: {
         asset: p.audio,
         clips: mix(p),
+        master: masterFor(p),
         width: p.width,
         height: p.height,
         encoder: p.encoder,

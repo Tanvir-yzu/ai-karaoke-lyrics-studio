@@ -1065,3 +1065,40 @@ nav button.social-link {
 .social small {
   overflow-wrap: anywhere;
 }
+.fx-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+.fx-grid fieldset {
+  border: 1px solid var(--stroke);
+  border-radius: 0.85rem;
+  padding: 0.55rem 1rem 1rem;
+  background: #141421;
+}
+.fx-grid legend {
+  padding: 0 0.35rem;
+  color: #d3b6ff;
+  font-weight: 600;
+}
+.fx-grid label {
+  display: grid;
+  gap: 0.22rem;
+  margin-top: 0.45rem;
+}
+.fx-grid span {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.92rem;
+}
+.fx-grid output {
+  color: #86e7dc;
+  font-variant-numeric: tabular-nums;
+}
+.fx-grid input {
+  width: 100%;
+  accent-color: #b981ff;
+}
+.fx-grid input:disabled {
+  opacity: 0.35;
+}

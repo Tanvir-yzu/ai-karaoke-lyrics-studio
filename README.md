@@ -2,7 +2,7 @@
 
 <img src="public/karaflow.png" width="420" alt="KaraFlow">
 
-Version 0.4.3 development build. A Windows 11 desktop editor for synchronized multilingual videos. This is a development build. See [verification](TEST_REPORT.md) and [remaining work](IMPLEMENTATION_STATUS.md) before using it for production.
+Version 0.5.0 development build. A Windows 11 desktop editor for synchronized multilingual videos. This is a development build. See [verification](TEST_REPORT.md) and [remaining work](IMPLEMENTATION_STATUS.md) before using it for production.
 
 ![Frame from the speech demo](samples/frame.png)
 

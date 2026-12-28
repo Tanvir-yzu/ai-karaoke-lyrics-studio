@@ -50,3 +50,7 @@ Facebook share links now resolve to a canonical public Reel or video URL before 
 ## KaraFlow 0.4.3 development build
 
 Added timestamped bilingual and multilingual TXT and CSV exports, a first-line preview and selectable saved translations for timed TXT, CSV and SRT.
+
+## KaraFlow 0.5.0 development build
+
+Added project-wide audio processing, five presets, Before and After playback, 12 controls and edited MP3, WAV and video output. Existing projects load with processing disabled.

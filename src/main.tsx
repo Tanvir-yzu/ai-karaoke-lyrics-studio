@@ -1,3 +1,5 @@
+import { AudioEditor } from "./AudioEditor";
+import { masterFor } from "./effects";
 import { Transfers } from "./Transfers";
 import {
   Importer,
@@ -47,6 +49,7 @@ import {
   Ellipsis,
   Trash2,
   LoaderCircle,
+  SlidersHorizontal,
   ShieldCheck,
 } from "lucide-react";
 import "@fontsource/inter/400.css";
@@ -100,6 +103,7 @@ const nav = [
   "My Projects",
   "Media Library",
   "Audio & Lyrics",
+  "Audio Editor",
   "Social Media Importer",
   "Templates",
   "AI Tools",
@@ -116,6 +120,7 @@ const glyphs = [
   Folder,
   Film,
   Music,
+  SlidersHorizontal,
   Link2,
   PanelsTopLeft,
   Sparkles,
@@ -166,17 +171,18 @@ function Studio() {
     live = p.lines.find((l) => active(l, time));
   const close = () => Open(""),
     fail = (e: unknown) => Msg(String(e instanceof Error ? e.message : e));
-  const mixKey = JSON.stringify(mix(p)),
+  const mixKey = JSON.stringify({ clips: mix(p), master: masterFor(p) }),
     [mixed, Mixed] = useState(""),
     sources = useRef<MediaMap>(new Map());
   useEffect(() => {
     let alive = true;
-    if (!p.audio || mixKey === "[]") {
+    const request = JSON.parse(mixKey);
+    if (!p.audio || (!request.clips.length && !request.master)) {
       Mixed("");
       return;
     }
     const timer = setTimeout(() => {
-      invoke<string>("mix", { asset: p.audio, clips: JSON.parse(mixKey) })
+      invoke<string>("mix", { asset: p.audio, ...request })
         .then((path) => {
           if (alive) {
             const a = audio.current;
@@ -190,7 +196,10 @@ function Studio() {
           }
         })
         .catch((e) => {
-          if (alive) fail(e);
+          if (alive) {
+            Mixed("");
+            fail(e);
+          }
         });
     }, 180);
     return () => {
@@ -269,6 +278,7 @@ function Studio() {
     });
   }
   function open(name: string) {
+    if (name === "Audio Editor") audio.current?.pause();
     if (name === "Dashboard") {
       close();
       Tab("Translation");
@@ -480,7 +490,8 @@ function Studio() {
         invoke<string | null>("export_audio", {
           asset: p.audio,
           source,
-          clips: source === "mix" ? mix(p) : [],
+          clips: source === "mix" || source === "edited" ? mix(p) : [],
+          master: source === "edited" ? masterFor(p) : null,
           ext,
         }),
       );
@@ -983,10 +994,21 @@ function Studio() {
           fail={fail}
         />
       );
+    if (modal === "Audio Editor")
+      return (
+        <AudioEditor
+          key={p.audio}
+          position={time}
+          run={run}
+          close={close}
+          upload={uploadAudio}
+        />
+      );
     if (modal === "Audio & Lyrics")
       return (
         <Transfers
           key={p.audio}
+          editor={() => open("Audio Editor")}
           upload={uploadAudio}
           lyrics={() => open("Import lyrics")}
           saveAudio={saveAudio}
@@ -1200,7 +1222,7 @@ function Studio() {
           src="/karaflow.png"
           alt="KaraFlow AI Karaoke Lyrics Studio"
         />
-        <h3>KaraFlow · 0.4.3</h3>
+        <h3>KaraFlow · 0.5.0</h3>
         <p>
           Windows development build. Faster-Whisper, WhisperX, Pypinyin and
           FFmpeg run locally. Translation requires a provider account.
@@ -1213,7 +1235,7 @@ function Studio() {
       <header data-tauri-drag-region>
         <div className="brand" data-tauri-drag-region>
           <img src="/karaflow-icon.png" alt="" draggable={false} />
-          KaraFlow <small>v0.4.3 dev</small>
+          KaraFlow <small>v0.5.0 dev</small>
         </div>
         <label className="projectName">
           Project{" "}
