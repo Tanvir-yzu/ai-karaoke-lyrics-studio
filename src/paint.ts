@@ -1,3 +1,4 @@
+import { backdrop } from "./templates";
 import { layoutFor, subtitleFor } from "./captions";
 import { active, type Project, type Line, S } from "./model";
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
@@ -43,11 +44,7 @@ export function paint(
     duration = p.assets.find((a) => a.id === p.audio)?.duration || 1;
   ctx.save();
   ctx.scale(canvas.width / w, canvas.height / h);
-  const gradient = ctx.createLinearGradient(0, 0, w, h);
-  gradient.addColorStop(0, s.background);
-  gradient.addColorStop(1, s.gradientEnd);
-  ctx.fillStyle = s.gradient ? gradient : s.background;
-  ctx.fillRect(0, 0, w, h);
+  backdrop(ctx, s, w, h);
   const box = (x: number, y: number, b: number, d: number, r: number) => {
     ctx.beginPath();
     ctx.roundRect(x, y, b, d, r);

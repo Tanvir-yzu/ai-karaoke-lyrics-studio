@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { backdrop, modern, patterns } from "./templates";
+import { useState, useEffect, useRef } from "react";
 import {
   Sparkles,
   WandSparkles,
@@ -401,6 +402,36 @@ export function ModelPage({ run }: { run: Run }) {
 }
 export type Run = (label: string, f: () => Promise<void>) => void;
 import { parseStyle } from "./portable";
+function TemplateCard({
+  name,
+  style,
+  apply,
+}: {
+  name: string;
+  style: Style;
+  apply: () => void;
+}) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current!;
+    backdrop(canvas.getContext("2d")!, style, canvas.width, canvas.height);
+  }, [style]);
+  return (
+    <button
+      className="template-card"
+      onClick={apply}
+      style={{ color: style.text }}
+    >
+      <canvas aria-hidden="true" ref={ref} width={560} height={212} />
+      <strong>{name}</strong>
+      <span>
+        <i style={{ background: style.active }} />
+        {style.mode} &middot; {style.rows} {style.rows === 1 ? "line" : "lines"}
+        {style.showVideo ? " + video" : ""}
+      </span>
+    </button>
+  );
+}
 export function Templates({ close }: { close: () => void }) {
   const { p, edit } = useStudio();
   const [custom, C] = useState<Record<string, Style>>(
@@ -444,10 +475,36 @@ export function Templates({ close }: { close: () => void }) {
       mode: "Fill",
       rows: 2,
     },
-    ...custom,
   };
+  const gallery = (
+    heading: string,
+    entries: Record<string, Partial<Style>>,
+  ) => (
+    <>
+      <h3>{heading}</h3>
+      <div className="template-grid">
+        {Object.entries(entries).map(([name, preset]) => {
+          const style = { ...defaults, ...preset };
+          return (
+            <TemplateCard
+              key={name}
+              name={name}
+              style={style}
+              apply={() => {
+                edit({ style });
+                close();
+              }}
+            />
+          );
+        })}
+      </div>
+    </>
+  );
   return (
     <div className="stack">
+      {gallery("Modern", modern)}
+      {!!Object.keys(custom).length && gallery("My templates", custom)}
+      {gallery("Classic", options)}
       <B
         onClick={() =>
           invoke("write_lyrics", {
@@ -476,21 +533,6 @@ export function Templates({ close }: { close: () => void }) {
           }}
         />
       </label>
-      {Object.entries(options).map(([name, s]) => (
-        <B
-          key={name}
-          style={{
-            background: s.background || defaults.background,
-            color: s.text || defaults.text,
-          }}
-          onClick={() => {
-            edit({ style: { ...defaults, ...s } });
-            close();
-          }}
-        >
-          {name}
-        </B>
-      ))}
       <B
         onClick={() => {
           const name = prompt("Template name");
@@ -984,6 +1026,17 @@ export function Inspector({
             {check("showVideo", "Video panel")}
             {check("full", "Fullscreen visual")}
             {check("gradient", "Gradient background")}
+            <label>
+              Background pattern
+              <select
+                value={s.pattern ?? "None"}
+                onChange={(e) => style({ pattern: e.target.value })}
+              >
+                {patterns.map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </select>
+            </label>
             <label>
               Gradient end
               <input

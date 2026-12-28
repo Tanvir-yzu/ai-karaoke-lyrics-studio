@@ -1,3 +1,4 @@
+import { patterns } from "./templates";
 import { z } from "zod";
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -116,6 +117,7 @@ const style = z.object({
   translations: b,
   showText: b,
   showVideo: b,
+  pattern: z.enum(patterns),
   gradient: b,
   gradientEnd: color,
   shadow: n.max(30),

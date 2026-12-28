@@ -70,6 +70,7 @@ export type Layer = Span & {
   height: number;
 };
 export const defaults = {
+  pattern: "None",
   gradient: false,
   gradientEnd: "#413073",
   shadow: 0,
