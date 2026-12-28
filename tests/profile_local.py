@@ -11,7 +11,7 @@ from pathlib import Path
 import psutil
 
 root = Path(os.environ["LOCALAPPDATA"]) / "studio.karaoke.lyrics"
-installed = root.parent / "AI Karaoke Lyrics Studio"
+installed = root.parent / "KaraFlow"
 env = dict(
     os.environ,
     STUDIO_DATA=str(root),

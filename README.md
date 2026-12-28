@@ -1,4 +1,6 @@
-# AI Karaoke Lyrics Studio
+# KaraFlow
+
+<img src="public/karaflow.png" width="420" alt="KaraFlow">
 
 Version 0.3.4 development build. A Windows 11 desktop editor for synchronized multilingual videos. This is a development build. See [verification](TEST_REPORT.md) and [remaining work](IMPLEMENTATION_STATUS.md) before using it for production.
 

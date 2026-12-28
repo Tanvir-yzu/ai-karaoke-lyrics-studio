@@ -1,8 +1,8 @@
 # Windows installation
 
-For Windows 11 x64 use the per-user installer under src-tauri/target/release/bundle/nsis named AI Karaoke Lyrics Studio_0.3.4_x64-setup.exe. This unsigned test build includes Python, Faster-Whisper, Pinyin, FFmpeg, FFprobe, fonts and templates. WebView2 is required. There is no Node or Rust requirement on the target computer.
+For Windows 11 x64 use the per-user installer under src-tauri/target/release/bundle/nsis named KaraFlow_0.3.4_x64-setup.exe. This unsigned test build includes Python, Faster-Whisper, Pinyin, FFmpeg, FFprobe, fonts and templates. WebView2 is required. There is no Node or Rust requirement on the target computer.
 
-This package is for evaluation only. Close other versions first and back up user data. The Start Menu entry opens %LOCALAPPDATA%\AI Karaoke Lyrics Studio\karaoke-studio.exe. Project storage and optional packages are in %LOCALAPPDATA%\studio.karaoke.lyrics. Other model caches can reside under the user profile.
+This package is for evaluation only. Close other versions first and back up user data. The Start Menu entry opens %LOCALAPPDATA%\KaraFlow\karaflow.exe. Project storage and optional packages are in %LOCALAPPDATA%\studio.karaoke.lyrics. Other model caches can reside under the user profile.
 
 Use AI Model Manager for optional CPU packages or NVIDIA libraries. Transcription models, alignment weights and separation weights are separate downloads. CPU editing works without an NVIDIA driver. Choose the CPU alignment device unless your PyTorch runtime supports CUDA.
 

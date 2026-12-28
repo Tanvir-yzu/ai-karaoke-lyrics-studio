@@ -1041,7 +1041,8 @@ function Studio() {
       );
     return (
       <div className="stack">
-        <h3>AI Karaoke Lyrics Studio · 0.3.4</h3>
+        <img className="about-logo" src="/karaflow.png" alt="KaraFlow AI Karaoke Lyrics Studio" />
+        <h3>KaraFlow · 0.3.4</h3>
         <p>
           Windows development build. Faster-Whisper, WhisperX, Pypinyin and
           FFmpeg run locally. Translation requires a provider account.
@@ -1053,10 +1054,8 @@ function Studio() {
     <main>
       <header data-tauri-drag-region>
         <div className="brand" data-tauri-drag-region>
-          <span>
-            <Play fill="white" />
-          </span>
-          AI Karaoke Lyrics Studio <small>v0.3.4 dev</small>
+          <img src="/karaflow-icon.png" alt="" draggable={false} />
+          KaraFlow <small>v0.3.4 dev</small>
         </div>
         <label className="projectName">
           Project{" "}

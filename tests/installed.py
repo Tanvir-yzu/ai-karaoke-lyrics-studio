@@ -7,7 +7,7 @@ import sys
 import time
 from pathlib import Path
 
-app = Path(os.environ["LOCALAPPDATA"]) / "AI Karaoke Lyrics Studio"
+app = Path(os.environ["LOCALAPPDATA"]) / "KaraFlow"
 data = app.parent / "studio.karaoke.lyrics"
 if "--staged" in sys.argv:
     app = Path("src-tauri/target/release").resolve()

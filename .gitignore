@@ -1,12 +1,36 @@
-venv/
+# Node.js, Vite and TypeScript
 node_modules/
 dist/
+.vite/
+*.tsbuildinfo
+
+# Tauri and Rust build output
 src-tauri/target/
 src-tauri/gen/
+
+# Python environments and caches
+venv/
+.venv/
 __pycache__/
+*.pyc
+*.pyo
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Test coverage
+coverage/
+.coverage
+.coverage.*
+htmlcov/
+
+# Logs and local configuration
 *.log
 .local/
 .env*
-*.pyc
-.ruff_cache/
+!.env.example
+
+# Operating system metadata
+.DS_Store
+Thumbs.db
+Desktop.ini

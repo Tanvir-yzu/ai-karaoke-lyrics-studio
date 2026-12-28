@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "AI Karaoke Lyrics Studio",
+  "productName": "KaraFlow",
   "version": "0.3.4",
   "identifier": "studio.karaoke.lyrics",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "AI Karaoke Lyrics Studio",
+        "title": "KaraFlow",
         "width": 1440,
         "height": 920,
         "minWidth": 1050,

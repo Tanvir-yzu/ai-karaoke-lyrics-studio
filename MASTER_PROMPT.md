@@ -1,6 +1,6 @@
 # MASTER DEVELOPMENT PROMPT
 
-## AI KARAOKE LYRICS STUDIO
+## KaraFlow
 
 ### Local AI + Cloud API Hybrid Edition
 
@@ -12,7 +12,7 @@
 
 Act as a senior software architect, Rust engineer, Python AI engineer, React developer, TypeScript engineer, multimedia processing engineer, machine learning integration specialist, cloud API integration specialist, UI/UX designer, security engineer, QA engineer, and Windows desktop application developer.
 
-Build a complete, production-oriented Windows desktop application named **AI Karaoke Lyrics Studio**.
+Build a complete, production-oriented Windows desktop application named **KaraFlow**.
 
 The application must automatically transform songs and music videos into professional multilingual karaoke lyrics videos suitable for:
 
@@ -256,7 +256,7 @@ Do not require a separate backend server for normal personal desktop use.
 
 Create a modular repository:
 
-    ai-karaoke-lyrics-studio/
+    karaflow/
       src/
         components/
         layouts/

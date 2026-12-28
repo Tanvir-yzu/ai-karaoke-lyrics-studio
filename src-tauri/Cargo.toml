@@ -1,5 +1,5 @@
 [package]
-name="karaoke-studio"
+name="karaflow"
 version="0.3.4"
 edition="2021"
 [build-dependencies]
