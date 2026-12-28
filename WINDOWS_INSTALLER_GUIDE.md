@@ -9,4 +9,4 @@ Use AI Model Manager for optional CPU packages or NVIDIA libraries. Transcriptio
 For upgrade, close the app and run the newer NSIS setup. Keep a backup of the data directory. Use Windows Installed Apps for removal. Uninstallation has not been verified. Avoid selecting any option that removes application data if you need to retain local files. Do not install MSI and NSIS versions over each other.
 The older 0.1.1 WiX package is src-tauri/target/release/bundle/msi/AI Karaoke Lyrics Studio_0.1.1_x64_en-US.msi. It was built but has not been installed.
 
-Verify SHA-256 with Get-FileHash. The 0.3.4 evaluation installer digest is 997D71C966784F174116A780D62F1D985A2DFBF1288471591B9E03CCE3FCAF51.
+Verify SHA-256 with Get-FileHash. The 0.3.4 evaluation installer digest is BCCF82F32915DDCCD174EA615B3563A70182A5B1749FD342B751D22940957224.
