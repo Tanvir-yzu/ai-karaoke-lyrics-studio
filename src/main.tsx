@@ -1,3 +1,4 @@
+import { Transfers } from "./Transfers";
 import {
   Importer,
   DownloaderSettings,
@@ -98,6 +99,7 @@ const nav = [
   "New Project",
   "My Projects",
   "Media Library",
+  "Audio & Lyrics",
   "Social Media Importer",
   "Templates",
   "AI Tools",
@@ -113,6 +115,7 @@ const glyphs = [
   PlusSquare,
   Folder,
   Film,
+  Music,
   Link2,
   PanelsTopLeft,
   Sparkles,
@@ -443,6 +446,47 @@ function Studio() {
       .getElementById("lyric-" + live?.id)
       ?.scrollIntoView({ block: "nearest" });
   }, [live?.id]);
+  function uploadAudio() {
+    run("Importing audio...", async () => {
+      const a = await stage("import", () =>
+        invoke<Asset | null>("import_audio"),
+      );
+      if (!a || cancel.current) return;
+      const assets = p.assets.some((x) => x.id === a.id)
+        ? p.assets
+        : [...p.assets, a];
+      if (
+        p.audio &&
+        p.audio !== a.id &&
+        !confirm(
+          "Use this audio as the main track? Existing lyrics and mix clips stay in place. Cancel to add it only to the library.",
+        )
+      ) {
+        edit({ assets });
+        return;
+      }
+      audio.current?.pause();
+      Time(0);
+      edit({ assets, audio: a.id, stem: "audio", vocals: false });
+      if (mix(p).length)
+        Msg(
+          "Timeline mix is active. Select Original audio to download this file.",
+        );
+    });
+  }
+  function saveAudio(source: string, ext: string) {
+    run("Saving audio...", async () => {
+      const path = await stage("export_audio", () =>
+        invoke<string | null>("export_audio", {
+          asset: p.audio,
+          source,
+          clips: source === "mix" ? mix(p) : [],
+          ext,
+        }),
+      );
+      if (path) Msg("Audio saved to " + path);
+    });
+  }
   function importFiles(dropFiles = false) {
     run("Reading media and generating proxies…", async () => {
       const files = await stage("import", () =>
@@ -939,6 +983,20 @@ function Studio() {
           fail={fail}
         />
       );
+    if (modal === "Audio & Lyrics")
+      return (
+        <Transfers
+          key={p.audio}
+          upload={uploadAudio}
+          lyrics={() => open("Import lyrics")}
+          saveAudio={saveAudio}
+          saveLyrics={(ext, content) =>
+            run("Saving lyrics...", () =>
+              invoke<void>("write_lyrics", { ext, content }),
+            )
+          }
+        />
+      );
     if (modal === "Media Library")
       return (
         <div className="stack">
@@ -1142,7 +1200,7 @@ function Studio() {
           src="/karaflow.png"
           alt="KaraFlow AI Karaoke Lyrics Studio"
         />
-        <h3>KaraFlow · 0.4.0</h3>
+        <h3>KaraFlow · 0.4.3</h3>
         <p>
           Windows development build. Faster-Whisper, WhisperX, Pypinyin and
           FFmpeg run locally. Translation requires a provider account.
@@ -1155,7 +1213,7 @@ function Studio() {
       <header data-tauri-drag-region>
         <div className="brand" data-tauri-drag-region>
           <img src="/karaflow-icon.png" alt="" draggable={false} />
-          KaraFlow <small>v0.4.0 dev</small>
+          KaraFlow <small>v0.4.3 dev</small>
         </div>
         <label className="projectName">
           Project{" "}

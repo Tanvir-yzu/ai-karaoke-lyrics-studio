@@ -11,7 +11,7 @@ import sys
 import time
 import urllib.request as http
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 LIMIT = 2 * 1024**3
 PIN = "76b13e5485f34841bf10807be1103bb9d8e0551c0aef9aedbfd0e8eb69d9d974"
@@ -95,6 +95,47 @@ def fetch(url, headers=None):
     check_url(url)
     opener = http.build_opener(http.ProxyHandler({}), Redirect())
     return opener.open(http.Request(url, headers=headers or {}), timeout=18)
+
+
+class FacebookRedirect(Redirect):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if platform(newurl) != "Facebook":
+            raise ValueError("Facebook redirected outside the platform.")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def facebook_url(url):
+    source = check_url(url)
+    if source.hostname not in ("fb.watch", "www.fb.watch") and not re.fullmatch(
+        r"/share/[vr]/[A-Za-z0-9_-]+/?", source.path
+    ):
+        return url
+    if platform(url) != "Facebook":
+        raise ValueError("Use a Facebook share link.")
+    emit(stage="Resolving Facebook share link")
+    opener = http.build_opener(http.ProxyHandler({}), FacebookRedirect())
+    try:
+        with opener.open(http.Request(url), timeout=15) as response:
+            dest = check_url(response.geturl())
+    except OSError:
+        raise ValueError(
+            "Cannot open this share link. Paste the original public Reel or video URL."
+        ) from None
+    if platform(dest.geturl()) != "Facebook":
+        raise ValueError("Invalid Facebook destination.")
+    reel = re.fullmatch(r"/reels?/([0-9]+)/?", dest.path)
+    if reel:
+        return "https://www.facebook.com/reel/" + reel[1]
+    video = re.fullmatch(r"/[^/]+/videos/(?:[^/]+/)?([0-9]+)/?", dest.path)
+    if video:
+        return "https://www.facebook.com/watch/?v=" + video[1]
+    if dest.path.rstrip("/") in ("/watch", "/video.php"):
+        video_id = parse_qs(dest.query).get("v", [""])[0]
+        if re.fullmatch("[0-9]+", video_id):
+            return "https://www.facebook.com/watch/?v=" + video_id
+    raise ValueError(
+        "Facebook did not return a public video. Paste its original Reel URL or import a local file."
+    )
 
 
 def downloader(folder):
@@ -322,6 +363,8 @@ def run(data, folder):
                 }
         streams = [{"url": url}]
     else:
+        if site == "Facebook":
+            url = facebook_url(url)
         info = extract(url, site, folder)
         formats = usable(info)
         if not formats:

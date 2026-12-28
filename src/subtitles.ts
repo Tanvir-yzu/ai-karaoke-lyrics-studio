@@ -1,4 +1,4 @@
-import { type Project, S } from "./model";
+import { type Project, type Line, S } from "./model";
 const two = (n: number) => String(n).padStart(2, "0");
 function stamp(t: number, ext: string) {
   const ms = Math.floor(t / 1000),
@@ -65,4 +65,51 @@ export function serialize(p: Project, ext: string) {
       })
       .join("\n")
   );
+}
+
+export function translationLanguages(lines: Line[], targets: string[]) {
+  const available = new Set<string>();
+  for (const line of lines) {
+    for (const [key, value] of Object.entries(line.translations)) {
+      if (value.trim()) available.add(key);
+    }
+  }
+  return [...new Set([...targets, ...available])].filter((key) =>
+    available.has(key),
+  );
+}
+
+function csvCell(value: string) {
+  // Prevent spreadsheet applications from treating imported lyrics as formulas.
+  const safe = /^[\s\u0000-\u001f]*[=+@-]/.test(value) ? "'" + value : value;
+  return '"' + safe.replaceAll('"', '""') + '"';
+}
+
+export function timedLyrics(lines: Line[], languages: string[], csv = false) {
+  const time = (us: number) => stamp(us, "srt").replace(",", ".");
+  if (csv) {
+    const rows = [
+      ["Start", "End", "Main text", ...languages],
+      ...lines.map((l) => [
+        time(l.start),
+        time(l.end),
+        l.text,
+        ...languages.map((key) => l.translations[key] || ""),
+      ]),
+    ];
+    return (
+      "\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join("\r\n")
+    );
+  }
+  return lines
+    .map((l) =>
+      [
+        time(l.start) + " --> " + time(l.end),
+        l.text,
+        ...languages.map(
+          (key) => key + ": " + (l.translations[key]?.trim() || "[missing]"),
+        ),
+      ].join("\n"),
+    )
+    .join("\n\n");
 }

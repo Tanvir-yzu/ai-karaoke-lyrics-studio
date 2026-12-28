@@ -38,3 +38,15 @@ Initial local desktop build with SQLite, managed media, local AI, cloud adapters
 - Added stream selection, MP4, WebM, MP3 and WAV conversion, real transfer statistics, retry and cancellation.
 - Added template selection, social canvas ratios, five video fits, optional local lyric processing and opt-in translation.
 - Included the verified yt-dlp wheel in the Windows development installer. The application identifier and credential namespace are unchanged.
+
+## KaraFlow 0.4.1 development build
+
+Added the Audio & Lyrics sidebar panel, local MP3 and WAV exports, SRT and KaraFlow JSON lyric imports and estimated timing for new TXT tracks.
+
+## KaraFlow 0.4.2 development build
+
+Facebook share links now resolve to a canonical public Reel or video URL before analysis and again before downloading. External redirects, login screens and unsupported destinations are rejected.
+
+## KaraFlow 0.4.3 development build
+
+Added timestamped bilingual and multilingual TXT and CSV exports, a first-line preview and selectable saved translations for timed TXT, CSV and SRT.

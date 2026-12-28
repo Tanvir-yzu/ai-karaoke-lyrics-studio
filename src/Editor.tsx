@@ -1,3 +1,4 @@
+import { readLyrics } from "./lyricsFile";
 import { Wave } from "./Timeline";
 import { pipeline } from "./jobs";
 import {
@@ -601,24 +602,20 @@ export function Bulk({
   async function apply() {
     try {
       if (p.locked || !text.trim()) throw Error("Unlock lyrics and enter text");
-      if (/^\[\d+:/.test(text.trim())) {
-        const rows = text
-          .trim()
-          .split(/\r?\n/)
-          .map((x) => {
-            const m = x.match(/^\[(\d+):(\d+(?:\.\d+)?)\](.+)$/);
-            if (!m) throw Error("Use [mm:ss.xx] followed by text");
-            return { time: Math.round((+m[1] * 60 + +m[2]) * S), text: m[3] };
-          });
-        if (p.lines.some((l) => l.locked || l.chars.some((c) => c.locked)))
-          throw Error("Unlock timing before replacing lyrics");
-        if (rows.some((r) => r.time >= duration))
-          throw Error("LRC exceeds duration");
-        edit({
-          lines: rows.map((r, i) =>
-            manualLine(r.text, r.time, rows[i + 1]?.time ?? duration),
-          ),
-        });
+      const lines = readLyrics(text, duration, p.targets, p.lines.length > 0);
+      if (lines) {
+        if (
+          p.lines.some(
+            (l) => l.locked || l.chars.some((c) => c.locked || c.pyLocked),
+          )
+        )
+          throw Error("Unlock timing and Pinyin before replacing lyrics.");
+        if (
+          p.lines.length &&
+          !confirm("Replace current lyrics and translations?")
+        )
+          return;
+        edit({ lines });
         close();
       } else {
         const r = await worker<{ lines: Line[]; unmatched: string[] }>(
@@ -637,16 +634,25 @@ export function Bulk({
   return (
     <div className="stack">
       <p>
-        Paste plain text to match existing transcription in order, or timed LRC
-        to replace the track. Character subdivisions are estimates until
-        aligned.
+        Upload a file or paste lyrics. TXT matches an existing transcript or
+        spreads new lines evenly across the audio. LRC, SRT and KaraFlow JSON
+        replace the track. For SRT, extra lines in a cue use the project
+        translation languages in order.
       </p>
       <input
         type="file"
-        accept=".txt,.lrc"
+        accept=".txt,.lrc,.srt,.json"
         onChange={async (e) => {
           const f = e.target.files?.[0];
-          if (f) T(await f.text());
+          if (f) {
+            if (f.size > 32000000) return fail("File exceeds 32 MB.");
+            try {
+              T(await f.text());
+              R("");
+            } catch (err) {
+              fail(err);
+            }
+          }
         }}
       />
       <textarea rows={12} value={text} onChange={(e) => T(e.target.value)} />

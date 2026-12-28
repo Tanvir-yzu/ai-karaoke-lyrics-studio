@@ -472,6 +472,8 @@ fn main() {
             worker,
             cancel,
             media::import_media,
+            media::import_audio,
+            media::export_audio,
             social::social,
             mix::mix,
             media::begin,

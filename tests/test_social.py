@@ -122,3 +122,75 @@ def test_bad_package(tmp_path):
     (tmp_path / social.WHEEL).write_bytes(b"wrong")
     with pytest.raises(ValueError):
         social.downloader(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("/reel/123/?rdid=abc&share_url=1", "/reel/123"),
+        ("/watch/?v=456&foo=bar", "/watch/?v=456"),
+        ("/creator/videos/789/", "/watch/?v=789"),
+        ("/login/?next=/reel/123", None),
+        ("/watch/?v=invalid", None),
+    ],
+)
+def test_share_link(monkeypatch, path, expected):
+    class Opener:
+        def open(self, request, timeout):
+            response = io.BytesIO()
+            response.geturl = lambda: "https://www.facebook.com" + path
+            return response
+
+    monkeypatch.setattr(social.http, "build_opener", lambda *args: Opener())
+    url = "https://www.facebook.com/share/v/AbC_123/"
+    if expected:
+        assert social.facebook_url(url) == "https://www.facebook.com" + expected
+    else:
+        with pytest.raises(ValueError):
+            social.facebook_url(url)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://www.facebook.com.evil.example/reel/123",
+        "https://other.example/video.mp4",
+        "http://www.facebook.com/reel/123",
+        "https://127.0.0.1/admin",
+    ],
+)
+def test_share_redirect_refuses_external_urls(url):
+    with pytest.raises(ValueError):
+        social.FacebookRedirect().redirect_request(None, None, 302, None, None, url)
+
+
+def test_canonical_reel_unchanged():
+    url = "https://www.facebook.com/reel/123/"
+    assert social.facebook_url(url) == url
+
+
+@pytest.mark.parametrize("action", ["analyze", "download"])
+def test_both_stages_resolve_share(monkeypatch, tmp_path, action):
+    share = "https://www.facebook.com/share/v/AbCdEf/"
+    reel = "https://www.facebook.com/reel/123"
+    calls = []
+    monkeypatch.setattr(
+        social, "facebook_url", lambda url: reel if url == share else url
+    )
+
+    def extract(url, site, folder):
+        calls.append((url, site))
+        return {"formats": []}
+
+    monkeypatch.setattr(social, "extract", extract)
+    with pytest.raises(ValueError, match="No unrestricted"):
+        social.run(
+            {
+                "action": action,
+                "url": share,
+                "platform": "Facebook",
+                "permission": True,
+            },
+            tmp_path,
+        )
+    assert calls == [(reel, "Facebook")]

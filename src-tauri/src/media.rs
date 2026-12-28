@@ -426,3 +426,125 @@ pub async fn finish(s: State<'_, Studio>, abort: bool) -> R<V> {
     }
     result
 }
+#[tauri::command]
+pub async fn import_audio(s: State<'_, Studio>) -> R<Option<V>> {
+    let extensions = ["mp3", "wav", "flac", "aac", "m4a", "ogg"];
+    let Some(file) = rfd::AsyncFileDialog::new()
+        .add_filter("Audio", &extensions)
+        .pick_file()
+        .await
+    else {
+        return Ok(None);
+    };
+    let work = async {
+        let mut files = prepare(&s, vec![file.path().to_owned()], &extensions).await?;
+        let asset = files.pop().ok_or("No media found")?;
+        if !asset["audio"].is_object() {
+            return Err("No audio stream in this file".into());
+        }
+        Ok(Some(asset))
+    };
+    tokio::select! { result=work=>result,_=s.cloud_stop.notified()=>Err("Cancelled".into()) }
+}
+
+async fn save_audio(s: &Studio, source: &Path, dest: &Path, ext: &str) -> R<()> {
+    if dest.exists() {
+        return Err("Choose a new file name to keep the existing file.".into());
+    }
+    let tmp = tempfile::Builder::new()
+        .suffix(&format!(".{ext}"))
+        .tempfile_in(dest.parent().ok_or("Missing folder")?)
+        .map_err(err)?
+        .into_temp_path();
+    let mut cmd = input(s, source);
+    cmd.args(["-map", "0:a:0", "-vn", "-map_metadata", "-1"]);
+    match ext {
+        "wav" => cmd.args(["-c:a", "pcm_s16le"]),
+        "mp3" => cmd.args(["-c:a", "libmp3lame", "-q:a", "2"]),
+        _ => return Err("Choose WAV or MP3".into()),
+    };
+    run(cmd.arg(&tmp)).await?;
+    let expected = duration(s, source).await?;
+    let actual = duration(s, &tmp).await?;
+    if !actual.is_finite() || actual <= 0. || (actual - expected).abs() > 0.2 {
+        return Err("Audio duration mismatch".into());
+    }
+    tmp.persist_noclobber(dest).map_err(err)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn export_audio(
+    s: State<'_, Studio>,
+    asset: String,
+    source: String,
+    clips: Vec<mix::Clip>,
+    ext: String,
+) -> R<Option<PathBuf>> {
+    if !matches!(ext.as_str(), "wav" | "mp3") {
+        return Err("Unsupported format".into());
+    }
+    if !matches!(source.as_str(), "audio" | "mix" | "vocals" | "instrumental") {
+        return Err("Invalid source".into());
+    }
+    let dir = s.folder(&asset)?;
+    let Some(file) = rfd::AsyncFileDialog::new()
+        .set_file_name(format!("KaraFlow-{source}.{ext}"))
+        .add_filter("Audio", &[&ext])
+        .save_file()
+        .await
+    else {
+        return Ok(None);
+    };
+    let dest = file.path().with_extension(&ext);
+    let work = async {
+        let input = match source.as_str() {
+            "mix" => mix::mix(s.clone(), asset, clips).await?,
+            "audio" | "instrumental" | "vocals" => dir.join(format!("{source}.wav")),
+            _ => return Err("Unknown audio track".into()),
+        };
+        if !input.is_file() {
+            return Err("Track unavailable. Import audio or separate vocals first.".into());
+        }
+        save_audio(&s, &input, &dest, &ext).await?;
+        Ok(Some(dest))
+    };
+    tokio::select! {result=work=>result,_=s.cloud_stop.notified()=>Err("Cancelled".into())}
+}
+
+#[cfg(test)]
+mod audio_tests {
+    use super::*;
+    #[tokio::test]
+    async fn export_formats() {
+        let d = tempfile::tempdir().unwrap();
+        let s = crate::social::tests::studio(d.path());
+        let wav = d.path().join("input.wav");
+        assert!(s
+            .binary("ffmpeg")
+            .args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "anullsrc=r=44100:cl=stereo",
+                "-t",
+                "1"
+            ])
+            .arg(&wav)
+            .status()
+            .await
+            .unwrap()
+            .success());
+        for ext in ["wav", "mp3"] {
+            let out = d.path().join(format!("\u{97f3}\u{58f0}.{ext}"));
+            save_audio(&s, &wav, &out, ext).await.unwrap();
+            assert!(save_audio(&s, &wav, &out, ext).await.is_err());
+            assert_eq!(
+                probe(&s, &out).await.unwrap()["streams"][0]["codec_type"],
+                "audio"
+            );
+        }
+    }
+}

@@ -65,6 +65,8 @@ const line = z
         (c) => c.lineId === l.id && c.start >= l.start && c.end <= l.end,
       ),
   );
+export const parseLyrics = (data: unknown) =>
+  z.array(line).max(30000).parse(data);
 const asset = z.object({
   id: key,
   kind: z.enum(["video", "image", "audio"]),

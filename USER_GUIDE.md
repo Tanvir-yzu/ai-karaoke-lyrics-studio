@@ -34,3 +34,18 @@ History & Usage shows result cache size and retry actions. Clear results only if
 Open Social Media Importer or Media Library > Import from URL. Paste a permitted HTTPS link. Select the matching site or leave automatic detection enabled. Confirm your rights, analyze, choose streams, quality, output, style and canvas. Direct files may omit preview details when metadata is stored near the end.
 
 Open Automation and saving to enable transcription, alignment, Pinyin or cloud translation. Existing lyrics are preserved. For a separate composition, use Downloads > New project. Video only skips audio extraction. Add an audio source before lyric processing or final export. Choose a destination or check the verified downloader in Settings. Retry requires the original URL after reopening the panel. Removing history keeps the downloaded files.
+
+## Audio & Lyrics
+
+Open **Audio & Lyrics** from the sidebar. Upload selects a file from this computer. Download opens a local save dialog. Choose a new filename to keep previous exports.
+
+1. Choose **Upload audio** for MP3, WAV, FLAC, AAC, M4A or OGG. When replacing the main source you can keep the existing track and add the new file to the library instead. Existing mix clips and lyric timestamps stay in place.
+2. Choose **Upload lyrics**, select a UTF-8 file or paste its text, then click **Apply lyrics**. Add audio or video first. TXT spreads lines evenly on an empty track and matches an existing transcript when present. Review estimated timings. LRC uses one timestamp per line. SRT uses the first cue line as original text and additional lines as translations in project target order. Use KaraFlow JSON to preserve editable timing, language keys and locks.
+3. For **Download audio**, choose a track and MP3 or WAV. Original audio uses the project's decoded stereo source. Timeline mix is available with audio layers. Vocals and instrumental are available after separation.
+4. For **Download lyrics**, choose LRC, TXT, SRT, ASS or JSON. ASS is export-only.
+
+## Download lyrics with translations
+
+In **Audio & Lyrics**, select **TXT - time, original and translations** for readable blocks or **CSV - time, original and translations** for spreadsheet columns. Select the saved languages under **Include translations** and check the first line preview before downloading. The count beside each language shows how many lines have translations. A missing translation appears as [missing] in timed TXT and an empty cell in CSV. Both formats include start and end times with milliseconds.
+
+SRT also supports language selection. No provider is called during export. Choose JSON for editable projects that need to preserve language names, original timing locks and manual corrections.

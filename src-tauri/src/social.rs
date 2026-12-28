@@ -448,7 +448,7 @@ pub async fn social(s: State<'_, Studio>, app: AppHandle, action: String, mut da
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     #[test]
     fn history_and_safe_names() {
@@ -471,7 +471,7 @@ mod tests {
         assert_eq!(title("../星空:夜?*"), "星空夜");
         assert!(streams(&json!({"streams":[]})).is_err());
     }
-    fn studio(root: &Path) -> Studio {
+    pub(crate) fn studio(root: &Path) -> Studio {
         let db = Connection::open_in_memory().unwrap();
         migrate(&db).unwrap();
         Studio {

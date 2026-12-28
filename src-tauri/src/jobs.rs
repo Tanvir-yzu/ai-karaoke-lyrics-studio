@@ -88,6 +88,7 @@ pub fn job(s: State<Studio>, action: String, data: V) -> R<V> {
                 "translate",
                 "audio",
                 "render",
+                "export_audio",
                 "match",
             ]
             .contains(&kind)

@@ -2,12 +2,13 @@
 
 import hashlib
 import json
+import os
 import subprocess
 import tempfile
 import zlib
 from pathlib import Path
 
-release = Path("src-tauri/target/release").resolve()
+release = (Path(os.environ.get("CARGO_TARGET_DIR", "src-tauri/target")) / "release").resolve()
 version = json.loads(Path("src-tauri/tauri.conf.json").read_text())["version"]
 setup = release / f"bundle/nsis/KaraFlow_{version}_x64-setup.exe"
 manifest = (release / "nsis/x64/installer.nsi").read_text(encoding="utf-8-sig")

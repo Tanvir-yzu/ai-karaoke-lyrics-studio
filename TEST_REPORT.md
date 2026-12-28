@@ -90,3 +90,15 @@ The opt-in Rust test social::tests::live_cc0 fetched the [MDN CC0 flower MP4](ht
 An initial expanded run included ignored tests. The discovery test queried saved provider model catalogs. The paid test stopped at its missing STUDIO_PAID_TEST authorization guard before any translation request. Run the standard suite and target only the explicit CC0 test for network verification. No paid translation was tested.
 
 The 329997885-byte x64 NSIS build passed tests/check_installer.py, including CRC, script equality, resource manifest and packaged downloader version. A separate PyPI wheel install in disposable storage passed the pinned digest check. Staged offline CPU transcription and Chinese alignment returned 23 acoustically timed characters using this machine's installed optional packages and cached weights. Clean installation, removal and upgrade remain untested.
+
+## KaraFlow 0.4.1 development build
+
+37 frontend and 16 default Rust tests passed. The audio test generates a silent stereo fixture, saves MP3 and WAV under Unicode filenames, probes the audio streams and verifies overwrite protection. Lyrics tests cover TXT, LRC, SRT, locked JSON and invalid durations. ESLint, TypeScript and Clippy passed. The transfer panel was inspected in Chrome. Native file picker interaction and a clean installation remain unverified.
+
+## KaraFlow 0.4.2 development build
+
+38 social importer tests passed. The embedded runtime resolved a Facebook share link and analyzed the resulting Reel. It returned 720p, 1080p and 1440p video options and separate audio. Both selected endpoints responded to HEAD with HTTP 200. No media body was downloaded or imported in this live test.
+
+## KaraFlow 0.4.3 development build
+
+39 frontend tests passed. A Chrome component check deselected English and verified that timed TXT, CSV and SRT download callbacks included Chinese text and Bengali translation with the expected cue range. Native save dialog interaction was not tested.
