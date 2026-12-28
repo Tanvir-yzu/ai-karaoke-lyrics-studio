@@ -1,3 +1,13 @@
+## 0.6 publishing verification plan
+
+1. Run the signed candidate in a clean Windows 11 VM, then test upgrade from schema 3, backups, dependency repair and uninstall with project retention.
+2. With separate permission, verify a real provider response, Google consent, a private upload to an authorized test channel, channel mismatch, token revocation, interrupted resume and media rejection. Record redacted evidence.
+3. With approved Meta test accounts and a cleared clip, validate scope errors, Page and professional Reel status, rate limits and cancellation. Stop before publication unless explicitly authorized.
+4. Under explicit release approval compare actual post ID, visibility and scheduled time to history. Exercise remote cancellation, missed schedules, desktop notification delivery, account switching and throttled networks.
+5. Complete the remaining [release gates](IMPLEMENTATION_STATUS.md) before production rollout.
+
+---
+
 # Continuation from 0.3 development
 
 1. Retain the workspace lock and test concurrent startup on a clean machine. Separate extraction, proxies, waveforms and thumbnails into recoverable tasks. Persist nonsecret input revisions and retry the actual failed stage. Require fresh native consent for every new cloud request. Add cancellation and interruption tests for long mixed pipelines.

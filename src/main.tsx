@@ -59,6 +59,8 @@ import "@fontsource/noto-sans-sc/700.css";
 import "@fontsource/noto-sans-bengali/400.css";
 import "@fontsource/noto-sans-arabic/400.css";
 import "./style.css";
+import { Publisher, routes, useReminders } from "./Publisher";
+import { Send } from "lucide-react";
 import { Button as B } from "./components/ui/button";
 import {
   clock,
@@ -105,6 +107,7 @@ const nav = [
   "Audio & Lyrics",
   "Audio Editor",
   "Social Media Importer",
+  "Social Media Publisher",
   "Templates",
   "AI Tools",
   "AI Model Manager",
@@ -122,6 +125,7 @@ const glyphs = [
   Music,
   SlidersHorizontal,
   Link2,
+  Send,
   PanelsTopLeft,
   Sparkles,
   Cpu,
@@ -278,6 +282,10 @@ function Studio() {
     });
   }
   function open(name: string) {
+    if (name === "Social Media Publisher") {
+      Start(undefined);
+      audio.current?.pause();
+    }
     if (name === "Audio Editor") audio.current?.pause();
     if (name === "Dashboard") {
       close();
@@ -847,14 +855,35 @@ function Studio() {
       }
     }
   }
+  const [start, Start] = useState<{ path: string; route: string }>();
+  useReminders(Msg);
   function exportVideo() {
+    audio.current?.pause();
+    Open("Export video");
+  }
+  function doExport(route: string) {
+    close();
     audio.current?.pause();
     run("Preparing export…", async () => {
       await persist(p);
       const path = await stage("render", () =>
         render(p, Busy, () => cancel.current),
       );
-      if (path) Msg("Validated MP4 saved to " + path);
+      if (path) {
+        Msg("Validated MP4 saved to " + path);
+        if (route !== routes[0]) {
+          Start({ path, route });
+          Open("Social Media Publisher");
+          const platform = route.startsWith("Export and Open ")
+            ? route.slice(16)
+            : "";
+          if (platform)
+            await invoke("publisher", {
+              action: "openSite",
+              data: { platform },
+            });
+        }
+      }
     });
   }
   const choose = (l: Line) => {
@@ -918,6 +947,18 @@ function Studio() {
     </div>
   );
   const modalBody = () => {
+    if (modal === "Export video")
+      return (
+        <div className="stack">
+          {routes.map((x) => (
+            <B key={x} onClick={() => doExport(x)}>
+              {x}
+            </B>
+          ))}
+        </div>
+      );
+    if (modal === "Social Media Publisher")
+      return <Publisher start={start} notify={Msg} />;
     if (modal === "My Projects")
       return (
         <div className="stack">
@@ -1151,6 +1192,14 @@ function Studio() {
     if (modal === "Settings")
       return (
         <div className="stack">
+          <B
+            onClick={() => {
+              Start({ path: "", route: "Settings" });
+              Open("Social Media Publisher");
+            }}
+          >
+            Social Publishing Settings
+          </B>
           <DownloaderSettings />
           <label className="row">
             <input
@@ -1222,7 +1271,7 @@ function Studio() {
           src="/karaflow.png"
           alt="KaraFlow AI Karaoke Lyrics Studio"
         />
-        <h3>KaraFlow · 0.5.0</h3>
+        <h3>KaraFlow · 0.6.0</h3>
         <p>
           Windows development build. Faster-Whisper, WhisperX, Pypinyin and
           FFmpeg run locally. Translation requires a provider account.
@@ -1235,7 +1284,7 @@ function Studio() {
       <header data-tauri-drag-region>
         <div className="brand" data-tauri-drag-region>
           <img src="/karaflow-icon.png" alt="" draggable={false} />
-          KaraFlow <small>v0.5.0 dev</small>
+          KaraFlow <small>v0.6.0 dev</small>
         </div>
         <label className="projectName">
           Project{" "}
@@ -1294,7 +1343,7 @@ function Studio() {
                 className={
                   i === 0
                     ? "on"
-                    : n === "Social Media Importer"
+                    : n.startsWith("Social Media")
                       ? "social-link"
                       : ""
                 }
@@ -1594,7 +1643,13 @@ function Studio() {
             if (e.target === e.currentTarget) close();
           }}
         >
-          <section role="dialog" className="panel modal">
+          <section
+            role="dialog"
+            className={
+              "panel modal" +
+              (modal === "Social Media Publisher" ? " publisher-modal" : "")
+            }
+          >
             <div className="row">
               <h2 className="grow">{modal}</h2>
               <button aria-label="Close dialog" onClick={close}>

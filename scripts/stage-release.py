@@ -71,6 +71,7 @@ for name in (
     "bin/ffmpeg.exe",
     "bin/ffprobe.exe",
     "python/python.exe",
+    "python/packages/playwright/driver/node.exe",
     "python/python312.zip",
     "engine/FFmpeg-LICENSE.txt",
 ):

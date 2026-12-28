@@ -1,3 +1,9 @@
+## Schema 4 • publishing
+
+Migration 004 adds publish_accounts, publish_media, publish_jobs and publish_events, plus due and digest indexes. Account IDs are separate from secret storage. The actor column preserves the API identity for duplicate checks after disconnection. Removing a local job also removes its event trail. Prior project tables remain unchanged.
+
+---
+
 # Storage v3
 
 The database is %LOCALAPPDATA%\studio.karaoke.lyrics\studio.sqlite. The migration in src-tauri/migrations/001.sql sets WAL, foreign keys and user_version. It creates projects keyed by UUID, revisions with cascading project reference, history with Unix timestamps, and a content-keyed result cache.

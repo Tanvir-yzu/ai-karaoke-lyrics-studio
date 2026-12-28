@@ -29,9 +29,10 @@ def test_preserves_v1(tmp_path):
     )
     db.commit()
     db.executescript((scripts / "003.sql").read_text())
+    db.executescript((scripts / "004.sql").read_text())
     db.close()
     db = sqlite3.connect(path)
-    assert db.execute("PRAGMA user_version").fetchone() == (3,)
+    assert db.execute("PRAGMA user_version").fetchone() == (4,)
     assert db.execute("SELECT state,model FROM jobs").fetchone() == (
         "interrupted",
         None,

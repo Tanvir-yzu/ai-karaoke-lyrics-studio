@@ -1,3 +1,15 @@
+## 0.6.0 • Windows developer host
+
+- 43 Vitest tests across 10 files, 61 Python tests and 21 Rust tests passed. Four Rust tests were intentionally skipped for live network, billing or private-data requirements. TypeScript, ESLint, Ruff on the engine and Clippy with warnings denied passed. Vite issued a chunk size warning.
+- Initial Vitest discovery included example specs inside the newly staged Playwright package. Scoped discovery to exclude .local and reran successfully. The 60-frame sync regression matched all frames.
+- Local tests cover Unicode and CSV safety, basic format guards, duplicate suppression, interruption recovery, migration integrity, DPAPI round trip, host rejection, channel mismatch and simulated resumable transfer and Reel requests. Tests use protocol fixtures without sending user data.
+- Chrome component smoke (node tests/publisher-ui.mjs) with isolated IPC fixture exercised platform tabs, local hashtags and dashboard sections at widths 1050 and 1440. No horizontal modal overflow observed.
+- Opened the actual 0.6.0 release executable after a database snapshot. The on-disk database advanced from 3 to 4 with quick_check returning ok. The native dashboard loaded samples/Layered-practice.mp4 through the Windows picker. Its Test Configuration returned Python 3.12.10, Playwright 1.66.1 and successful Chrome and Edge local rendering checks.
+- NSIS produced KaraFlow_0.6.0_x64-setup.exe (373,048,660 bytes). SHA-256 EE960B84C23656A3C434F759F90A6081BBDE41E40C72E01134C39181322C202F. Initial Tauri wrapping reported Windows sharing error 32 after the release executable was opened for the requested reload. Rebuilt the installer using the Tauri-generated NSIS script against a separate identical executable and staged resources. The generated NSIS template emitted a fallback language-string warning for choowHowToInstall. Manifest checks, Python source comparison, embedded downloader status, local browser diagnostics, executable header, payload CRC and destination digest comparison passed. This checks the package without installing it.
+- No paid requests, live social logins, external video transfers, posting, native schedules, desktop notification delivery, managed browser download, clean VM installation or uninstallation were exercised. No account acceptance or publication evidence is claimed.
+
+---
+
 # Verification report · Windows 11 x64 · 2026-12-27
 
 ## 0.3.4 model availability

@@ -1,6 +1,6 @@
 # Windows installation
 
-For Windows 11 x64 use the per-user installer under src-tauri/target/release/bundle/nsis named KaraFlow_0.5.0_x64-setup.exe. This unsigned test build includes Python, Faster-Whisper, Pinyin, FFmpeg, FFprobe, yt-dlp 2026.12.12, fonts and templates. WebView2 is required. There is no Node or Rust requirement on the target computer.
+For Windows 11 x64 use the per-user installer under src-tauri/target/release/bundle/nsis named KaraFlow_0.6.0_x64-setup.exe. This unsigned test build includes Python, Playwright 1.66.1, Faster-Whisper, Pinyin, FFmpeg, FFprobe, yt-dlp 2026.12.12, fonts and templates. WebView2 is required. There is no Node or Rust requirement on the target computer.
 
 This package is for evaluation only. Close other versions first and back up user data. The Start Menu entry opens %LOCALAPPDATA%\KaraFlow\karaflow.exe. Project storage and optional packages are in %LOCALAPPDATA%\studio.karaoke.lyrics. Other model caches can reside under the user profile.
 
@@ -9,4 +9,4 @@ Use AI Model Manager for optional CPU packages or NVIDIA libraries. Transcriptio
 For upgrade, close the app and run the newer NSIS setup. Keep a backup of the data directory. Use Windows Installed Apps for removal. Uninstallation has not been verified. Avoid selecting any option that removes application data if you need to retain local files. Do not install MSI and NSIS versions over each other.
 The older 0.1.1 WiX package is src-tauri/target/release/bundle/msi/AI Karaoke Lyrics Studio_0.1.1_x64_en-US.msi. It was built but has not been installed.
 
-Verify SHA-256 with Get-FileHash. The 0.5.0 evaluation installer digest is C35333D3B4181C4F2708436BD703C0077FB2A01D083A58EC71B789E465198840.
+Verify SHA-256 with Get-FileHash. The 0.6.0 evaluation installer digest is EE960B84C23656A3C434F759F90A6081BBDE41E40C72E01134C39181322C202F.

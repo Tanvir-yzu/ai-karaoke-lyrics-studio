@@ -1,3 +1,9 @@
+## 0.6 transfer profile
+
+Media probing, image extraction, conversion and the publishing sidecar run outside React. File hashing runs on a blocking worker. Video bytes stay out of JSON IPC. YouTube uses 8 MiB chunks and Meta streams 256 KiB blocks. Single-operation admission serializes sensitive actions. Local queue display polls every 2.5 seconds and reminders every 30 seconds. History reads all rows, so long-term high volume, large-file throughput and memory use on slow networks still need measurement. No synthetic progress is generated.
+
+---
+
 # Local performance observations · 2026-12-27
 
 Windows 11 Pro build 26300, 16 logical CPUs, about 16 GB RAM, RTX 4050 Laptop 6141 MiB. These single runs share the machine with development tools. No speedup is inferred.

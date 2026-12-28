@@ -1,3 +1,9 @@
+## 0.6 publisher additions
+
+The embedded Python environment includes Playwright 1.66.1 and greenlet 3.5.6 with their packaged notices. The Playwright distribution includes its Node driver and third-party notices. See ai-engine/requirements-browser.lock for wheel hashes. The optional Chrome for Testing browser is separately downloaded only after approval.
+
+---
+
 # Redistribution checklist
 
 This workspace is for local evaluation. Redistribution review is incomplete. The staged Gyan FFmpeg 8.1.2 full build includes a GPLv3 license. Review corresponding source, notices and codec obligations before shipping. Python's embedded distribution includes its license. Fontsource license copies for Inter and Noto Sans SC, Bengali and Arabic are staged in the installer. Review license details in each upstream package and the optional tokenizer data.

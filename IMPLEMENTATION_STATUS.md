@@ -1,3 +1,19 @@
+## 0.6.0 • publishing release gates
+
+| Classification | Scope and evidence |
+|---|---|
+| Implemented and Verified | Windows build and launch, migration and database integrity, dashboard opening, sample MP4 inspection, Unicode helpers, local Chrome and Edge probes, DPAPI round trip and scoped regression tests. See [test report](TEST_REPORT.md). |
+| Implemented but Not Fully Verified | Platform forms, browser launch, conversion, AI gateway, OAuth, token import, queue controls, transfer, processing, native schedule requests, reminders and history. Live service behavior and full native workflows are unverified. |
+| Partially Implemented | Smart falls back to Assisted. Login is checked manually in browser mode. Meta requires existing tokens. Browser install has cancellation during download. Retry and resumable sessions focus on YouTube. Desktop notification delivery depends on WebView support. One transfer runs at a time. Queue execution is operator-driven. |
+| External Dependency Blocked | Real channel and Page tests need authorized credentials, permission review, a cleared test video and separate publication consent. Paid provider tests and optional browser download require approval. |
+| Unsupported by Platform | This build has no supported Page Reels route for personal Facebook profiles or professional Instagram publishing route for consumer accounts. Use manual assistance. |
+| Pending | Independent live verification of every post, custom YouTube thumbnail UI, automatic browser session monitoring where authorized, refresh for Meta, unattended queue execution, configurable concurrency and retention, browser version updates, complete failure recovery and clean Windows install, upgrade and uninstall qualification. |
+| Failed | No unresolved failures in the executed local regression suites. External tests were not executed. |
+
+This build is for evaluation. Publication and production readiness are unverified.
+
+---
+
 # Master specification audit · 0.3.2 development
 
 The 0.3 audit began with clean checkpoint 077c2df. No AGENTS.md was present. Baseline 503366f remains tagged. MASTER_PROMPT.md preserves the supplied original brief. The current audit includes the 0.3 code, staged runtime and tests. The table maps its numbered sections to evidence or remaining work. Verified refers to the named scope on this Windows PC. A row can contain several requirements at different stages.

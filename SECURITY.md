@@ -1,3 +1,11 @@
+## 0.6 publishing boundary
+
+Native dialogs gate API charges, media transfers, final publication, optional browser downloads and local history removal. The publisher uses an isolated Python process, allowlisted HTTPS API hosts, PKCE and state for the Google loopback flow, and Windows user DPAPI for tokens and resumable session URLs. A changed file digest blocks transfer. Credentials are excluded from queue rows and exports. Browser session data remains under browser control.
+
+Local database rows, backups, templates, captions, source paths and exported history contain readable personal data. Restrict access to your Windows account and protect provider credential files. Disconnect only removes the account credential. It does not revoke remote access or remove browser profiles and outstanding resumable session files. Clean up remote schedules separately. DPAPI does not protect against malicious programs running as the same user. Native permissions, provider review, signed distribution and production security testing remain outstanding.
+
+---
+
 # Security review · 0.3 development build
 
 This local code review and targeted test pass cover the desktop client, native IPC, sidecar and provider boundary. Use trusted local files, weights and endpoints. This build is unsigned and has no independent security certification.

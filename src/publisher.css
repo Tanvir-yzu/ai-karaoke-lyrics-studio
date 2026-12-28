@@ -1,0 +1,132 @@
+.modal.publisher-modal {
+  width: min(1500px, 96vw);
+  max-height: 94vh;
+  background: linear-gradient(150deg, #24183b, #100f21 38%, #101628);
+  padding: 1.15rem;
+}
+.pub,
+.pub article,
+.pub details[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  min-width: 0;
+}
+.pub-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.22fr) minmax(0, 1fr);
+  gap: 0.9rem;
+  align-items: start;
+}
+.pub article,
+.pub-preview,
+.pub-account,
+.pub details {
+  background: #151528;
+  border: 1px solid #393550;
+  border-radius: 14px;
+  padding: 1rem;
+}
+.pub article h3,
+.pub-line {
+  display: flex;
+  gap: 0.55rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.pub h3 svg,
+.pub b,
+.pub summary {
+  color: #bcabff;
+}
+.pub .pub-preview,
+.pub pre {
+  white-space: pre-wrap;
+  background: #0d0d1d;
+}
+.pub .pub-empty,
+.pub video {
+  border-radius: 12px;
+  width: 100%;
+  max-height: 30vh;
+  background: #080816;
+}
+.pub-empty {
+  padding: 4rem 1rem;
+  text-align: center;
+}
+.pub label {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+  color: #c6c5df;
+  text-transform: capitalize;
+}
+.pub label:has(input[type="checkbox"]) {
+  display: block;
+}
+.pub input:not([type="checkbox"]),
+.pub select,
+.pub textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #42405b;
+  background: #0f1021;
+  border-radius: 8px;
+  padding: 0.55rem;
+  color: #faf9ff;
+  color-scheme: dark;
+}
+.pub small,
+.pub p {
+  color: #b4b4cd;
+  line-height: 1.5;
+}
+.pub .pub-alert {
+  background: #362540;
+  color: #ffd6a3;
+  border-radius: 9px;
+  padding: 0.65rem;
+}
+.pub progress {
+  width: 100%;
+  accent-color: #b389ff;
+}
+.pub .pub-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+.pub-actions {
+  position: sticky;
+  bottom: -1.15rem;
+  padding: 1rem;
+  background: #161527f7;
+  justify-content: flex-end;
+  border-top: 1px solid #41365b;
+}
+.pub .outlineBtn,
+.pub .primary {
+  padding: 0.52rem 0.72rem;
+}
+.pub .pub-account {
+  background: #1d1b33;
+  padding: 0.7rem;
+}
+.pub-account .pub-line,
+.pub details[open] > summary {
+  margin-top: 0.45rem;
+}
+@media (max-width: 1120px) {
+  .pub-grid {
+    grid-template-columns: 1fr 1.3fr;
+  }
+  .pub-grid article:last-child {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 760px) {
+  .pub-grid {
+    grid-template-columns: 1fr;
+  }
+}

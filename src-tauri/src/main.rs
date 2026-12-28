@@ -7,6 +7,8 @@ mod master;
 mod media;
 mod mix;
 mod network;
+mod publish_queue;
+mod publisher;
 mod social;
 use rusqlite::{params, Connection};
 use serde_json::{json, Value as V};
@@ -104,7 +106,7 @@ fn migrate(db: &Connection) -> R<()> {
     let version: i64 = db
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .map_err(err)?;
-    if version > 3 {
+    if version > 4 {
         return Err("Database requires a newer version".into());
     }
     db.execute_batch("PRAGMA journal_mode=WAL;PRAGMA foreign_keys=ON;")
@@ -121,6 +123,11 @@ fn migrate(db: &Connection) -> R<()> {
         db.execute_batch(include_str!("../migrations/003.sql"))
             .map_err(err)?
     }
+    if version < 4 {
+        db.execute_batch(include_str!("../migrations/004.sql"))
+            .map_err(err)?;
+    }
+    publish_queue::recover(db)?;
     social::init(db)?;
     jobs::recover(db)
 }
@@ -468,6 +475,7 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            publisher::publisher,
             write_lyrics,
             project,
             worker,
@@ -500,7 +508,7 @@ mod tests {
         assert_eq!(
             db.query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
                 .unwrap(),
-            3
+            4
         )
     }
 }

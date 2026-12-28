@@ -1,3 +1,9 @@
+## 0.6.0 • Social Media Publisher evaluation build
+
+Added export routing, video inspection and conversion, text generation and templates, browser assistance, optional API workflows, local reminders, queue recovery and history. The Windows package adds Playwright 1.66.1 and greenlet 3.5.6. SQLite advances from schema 3 to 4. Back up before opening the new build. See [verification status](IMPLEMENTATION_STATUS.md).
+
+---
+
 # Change log
 
 ## 0.3.4 development
