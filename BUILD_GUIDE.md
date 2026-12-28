@@ -41,3 +41,7 @@ For an authorized local MP4, python -X utf8 tests/song_local.py PATH evaluates c
 Run python scripts/stage-release.py after staging dependencies. It writes a new isolated runtime folder and .local/staged.json. Test that folder with python -X utf8 tests/installed.py --runtime .local/bundle-NAME --cuda. Then use npx.cmd tauri build --config .local/staged.json --bundles nsis. The package script runs the filter automatically. The preflight checks for unexpected media, large weight formats, credential files and resource links. It excludes package test directories, bytecode caches, stubs and PDBs. Review resources before distribution.
 
 For the private three-output run, use STUDIO_SMOKE=1, STUDIO_SONG=1 and STUDIO_MULTILINGUAL=1 in a debug build. The local fixture must be .local/Multilingual.akls with both translations on every line. Tests submit no provider requests. Output order is both languages, Bengali, English.
+
+## KaraFlow 0.4.0 development build
+
+Install yt-dlp==2026.12.12 in the development venv. The packaging script obtains its PyPI wheel for the embedded runtime. Run scripts/stage-release.py after runtime staging to verify the pin and create the fresh resource manifest. Build with node_modules/.bin/tauri.cmd build --config .local/staged.json --bundles nsis. Run python tests/check_installer.py to verify the manifest, runtime version and NSIS checksum. Run cargo test --manifest-path src-tauri/Cargo.toml social::tests::live_cc0 -- --ignored for the explicit public test only.

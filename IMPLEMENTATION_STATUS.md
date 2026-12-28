@@ -41,3 +41,8 @@ The 0.3 audit began with clean checkpoint 077c2df. No AGENTS.md was present. Bas
 ## Not implemented
 
 No persistent reusable inference pool, automatic reference-aware media cleanup or general in-flight inference resumption. Cloud work must retain per-request authorization. A signed release and clean-host certificate are pending.
+## KaraFlow 0.4.0 development build
+
+The Social Media Importer is available from the sidebar and Media Library. It analyzes a single authorized link, lists actual HTTPS streams and imports validated media into the existing editor. The six modern presets, legacy presets and saved styles share the same project renderer. Downloaded media can also be added to a fresh project from Downloads.
+
+Verified on this machine with the MDN CC0 direct MP4. Platform adapters loaded in the embedded interpreter. No authorized Facebook, Instagram or YouTube test post was supplied, so successful retrieval from these platforms remains unverified. A platform may require authentication, JavaScript, segmented streaming or restrictions that this build declines. Use an authorized local file in those cases.

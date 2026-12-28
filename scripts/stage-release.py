@@ -1,5 +1,6 @@
 """Stage runtime files in a fresh isolated directory before invoking NSIS."""
 
+import hashlib
 import json
 import shutil
 import tempfile
@@ -44,6 +45,8 @@ for directory in ("bin", "engine", "python"):
             or b"PRIVATE KEY" in src.read_bytes()
         ):
             raise ValueError("Unexpected private or model asset in resources")
+        if rel.as_posix() in {"engine/social.py", "engine/worker.py"}:
+            continue  # supplied by the current ai-engine wildcard
         size = src.stat().st_size
         if (
             "__pycache__" in rel.parts
@@ -72,5 +75,11 @@ for name in (
     "engine/FFmpeg-LICENSE.txt",
 ):
     assert (target / name).is_file()
+wheel = target / "engine/yt_dlp-2026.12.12-py3-none-any.whl"
+if (
+    hashlib.sha256(wheel.read_bytes()).hexdigest()
+    != "76b13e5485f34841bf10807be1103bb9d8e0551c0aef9aedbfd0e8eb69d9d974"
+):
+    raise ValueError("Downloader package digest mismatch")
 (root / ".local/staged.json").write_text(json.dumps(config), encoding="utf8")
 print(target.name, "staged", kept, "omitted", omitted)

@@ -74,6 +74,8 @@ pub fn job(s: State<Studio>, action: String, data: V) -> R<V> {
             let kind = data["kind"].as_str().ok_or("Missing job kind")?;
             if ![
                 "import",
+                "social",
+                "analyze",
                 "download",
                 "import_model",
                 "remove_model",

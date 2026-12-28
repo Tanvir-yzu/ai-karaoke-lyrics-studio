@@ -80,3 +80,13 @@ FFprobe reported 1080 × 1920, 30 fps, 297 H.264 frames, 9.900 s of video and 9.
 
 Installed 0.1.0 via per-user NSIS, ran bundled FFprobe, opened the window and loaded optional packages. Upgraded to 0.1.1, confirmed the executable version, Start Menu shortcut, notices and window, then ran optional CUDA setup and the offline worker test. The NSIS 0.1.1 package is 330,255,786 bytes. Initial install and upgrade used the development PC with existing model caches and WebView2. No clean VM, uninstall, signing or provider integration test has been performed.
 WiX produced the 332,255,944-byte x64 MSI. Only NSIS installation was tested.
+
+## KaraFlow 0.4.0 development build
+
+34 Vitest tests, 40 Python tests and 15 default Rust tests passed. ESLint, Ruff, Clippy, frontend compilation and the 60-frame preview versus encoded sync check passed. Chrome displayed a mismatch warning for an Instagram selection and a YouTube URL. The cancellation test initially found a temporary directory locked by the subprocess. Moving the child working directory out of staging fixed it.
+
+The opt-in Rust test social::tests::live_cc0 fetched the [MDN CC0 flower MP4](https://interactive-examples.mdn.mozilla.net/pages/tabbed/video.html), examined its header, encoded both tracks, verified output with FFprobe and built a local preview. The output was 338589 bytes. It did not use an authenticated social account. Embedded Python loaded all four extractor classes. No live social platform success is claimed.
+
+An initial expanded run included ignored tests. The discovery test queried saved provider model catalogs. The paid test stopped at its missing STUDIO_PAID_TEST authorization guard before any translation request. Run the standard suite and target only the explicit CC0 test for network verification. No paid translation was tested.
+
+The 329997885-byte x64 NSIS build passed tests/check_installer.py, including CRC, script equality, resource manifest and packaged downloader version. A separate PyPI wheel install in disposable storage passed the pinned digest check. Staged offline CPU transcription and Chinese alignment returned 23 acoustically timed characters using this machine's installed optional packages and cached weights. Clean installation, removal and upgrade remain untested.

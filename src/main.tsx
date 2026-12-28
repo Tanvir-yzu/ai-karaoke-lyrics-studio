@@ -1,3 +1,10 @@
+import {
+  Importer,
+  DownloaderSettings,
+  insertion,
+  transferText,
+  type Plan,
+} from "./Social";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
@@ -8,6 +15,7 @@ import {
   Pause,
   Save,
   FolderOpen,
+  Link2,
   Home,
   PlusSquare,
   Folder,
@@ -90,6 +98,7 @@ const nav = [
   "New Project",
   "My Projects",
   "Media Library",
+  "Social Media Importer",
   "Templates",
   "AI Tools",
   "AI Model Manager",
@@ -104,6 +113,7 @@ const glyphs = [
   PlusSquare,
   Folder,
   Film,
+  Link2,
   PanelsTopLeft,
   Sparkles,
   Cpu,
@@ -147,7 +157,8 @@ function Studio() {
     current = useRef(p);
   const song = p.assets.find((x) => x.id === p.audio),
     visual = p.assets.find((x) => x.id === p.visual),
-    duration = song?.duration || 0,
+    duration =
+      song?.duration || (visual?.kind === "video" ? visual.duration : 0),
     selected = p.lines.find((l) => l.id === id),
     live = p.lines.find((l) => active(l, time));
   const close = () => Open(""),
@@ -184,6 +195,17 @@ function Studio() {
       clearTimeout(timer);
     };
   }, [mixKey, p.audio]);
+  useEffect(() => {
+    const sub = listen<Parameters<typeof transferText>[0]>(
+      "transfer",
+      ({ payload }) => {
+        Busy((old) => (old ? transferText(payload) : old));
+      },
+    );
+    return () => {
+      void sub.then((f) => f());
+    };
+  }, []);
   function run(label: string, f: () => Promise<void>) {
     if (busy) return;
     pipeline();
@@ -215,14 +237,14 @@ function Studio() {
   }
   function seek(t: number) {
     const a = audio.current;
-    if (!a || !song) return;
+    if (!a || !duration) return;
     const x = Math.max(0, Math.min(Math.round(t), duration));
     a.currentTime = x / S;
     Time(x);
   }
   function play() {
     const a = audio.current;
-    if (!a || !song) return;
+    if (!a || !duration) return;
     if (a.paused) {
       a.playbackRate = speed;
       a.play().catch(fail);
@@ -463,249 +485,312 @@ function Studio() {
       fail(e);
     }
   }
-  function process(op: string, only = false) {
-    run("Processing " + op + "…", async () => {
-      if (["txt", "lrc", "srt", "ass", "json"].includes(op)) {
-        await invoke("write_lyrics", { ext: op, content: serialize(p, op) });
-        return;
-      }
-      if (!song) throw Error("Import audio or a music video first.");
-      if (p.locked) throw Error("Unlock the lyrics track first.");
-      await persist(p);
-      let rows = p.lines,
-        language = p.language;
-      const params = {
-        asset: p.audio,
-        device: p.device,
-        model: p.model,
-        compute: p.compute,
-        language,
-        threads: p.threads,
-        temperature: p.temperature,
-        beam: p.beam,
-        prompt: p.prompt,
-        vad: p.vad,
-        vocals: p.vocals,
-      };
+  async function insertDownload(asset: Asset, plan: Plan, create: boolean) {
+    if (cancel.current) return;
+    let base = useStudio.getState().p;
+    if (create) {
+      await persist(base);
+      base = { ...fresh(), name: asset.name.replace(/\.[^.]+$/, "") };
+      switchTo(base);
+    }
+    if (
+      plan.insert &&
+      ((asset.video && base.visual) ||
+        (asset.audio && base.audio) ||
+        base.layers.length ||
+        base.lines.length)
+    ) {
       if (
-        (op === "auto" || op === "transcribe") &&
-        (!(await ensureModel(params.model, Busy)) || cancel.current)
+        !confirm(
+          "Replace matching main media tracks? Existing lyrics will be kept and may need retiming. Cancel to keep this file in Downloads.",
+        )
       )
         return;
-      if (op === "separate" || (op === "auto" && p.vocals && !song.stems)) {
-        if (
-          !confirm(
-            "Run Demucs locally? Missing HTDemucs weights will download from Hugging Face.",
-          )
+    }
+    const next = insertion(base, asset, plan);
+    audio.current?.pause();
+    if (audio.current) audio.current.currentTime = 0;
+    Time(0);
+    edit(next);
+    if (plan.save) await persist(next);
+    close();
+    if (!plan.insert || !asset.audio || cancel.current) return;
+    if (plan.transcribe && (base.lines.length || base.transcript.length)) {
+      Msg(
+        "Existing lyrics preserved. Use a new project for automatic transcription.",
+      );
+      return;
+    }
+    if (plan.transcribe || plan.separate) {
+      const autoTranslate =
+        plan.transcribe &&
+        plan.translate &&
+        confirm(
+          "Send the new lyrics to " +
+            next.provider +
+            " for paid translation? Provider charges may apply.",
+        );
+      await processProject(
+        plan.transcribe ? "auto" : "separate",
+        false,
+        {
+          ...next,
+          vocals: plan.separate,
+          autoAlign: plan.align,
+          autoTranslate,
+        },
+        plan.pinyin,
+      );
+    }
+  }
+  function process(op: string, only = false) {
+    run("Processing " + op + "...", () => processProject(op, only, p, true));
+  }
+  async function processProject(
+    op: string,
+    only: boolean,
+    p: Project,
+    pinyin: boolean,
+  ) {
+    const song = p.assets.find((a) => a.id === p.audio),
+      duration = song?.duration || 0;
+    if (["txt", "lrc", "srt", "ass", "json"].includes(op)) {
+      await invoke("write_lyrics", { ext: op, content: serialize(p, op) });
+      return;
+    }
+    if (!song) throw Error("Import audio or a music video first.");
+    if (p.locked) throw Error("Unlock the lyrics track first.");
+    await persist(p);
+    let rows = p.lines,
+      language = p.language;
+    const params = {
+      asset: p.audio,
+      device: p.device,
+      model: p.model,
+      compute: p.compute,
+      language,
+      threads: p.threads,
+      temperature: p.temperature,
+      beam: p.beam,
+      prompt: p.prompt,
+      vad: p.vad,
+      vocals: p.vocals,
+    };
+    if (
+      (op === "auto" || op === "transcribe") &&
+      (!(await ensureModel(params.model, Busy)) || cancel.current)
+    )
+      return;
+    if (op === "separate" || (op === "auto" && p.vocals && !song.stems)) {
+      if (
+        !confirm(
+          "Run Demucs locally? Missing HTDemucs weights will download from Hugging Face.",
         )
-          return;
-        Busy("Separating vocals…");
-        await worker("separate", { ...params, vocals: false });
-        edit({
-          assets: p.assets.map((a) => (a === song ? { ...a, stems: true } : a)),
-        });
-        await persist(useStudio.getState().p);
-        if (op === "separate") return;
-      }
-      if (["transcribe", "auto", "audio"].includes(op)) {
-        if (
-          rows.some(
-            (l) => l.locked || l.chars.some((c) => c.locked || c.pyLocked),
-          )
+      )
+        return;
+      Busy("Separating vocals…");
+      await worker("separate", { ...params, vocals: false });
+      edit({
+        assets: p.assets.map((a) => (a === song ? { ...a, stems: true } : a)),
+      });
+      await persist(useStudio.getState().p);
+      if (op === "separate") return;
+    }
+    if (["transcribe", "auto", "audio"].includes(op)) {
+      if (
+        rows.some(
+          (l) => l.locked || l.chars.some((c) => c.locked || c.pyLocked),
         )
-          throw Error(
-            "Locked corrections found. Duplicate the project or unlock before replacing.",
-          );
-        if (
-          rows.length &&
-          !confirm(
-            "Replace current lyrics and translations with a new transcription?",
-          )
+      )
+        throw Error(
+          "Locked corrections found. Duplicate the project or unlock before replacing.",
+        );
+      if (
+        rows.length &&
+        !confirm(
+          "Replace current lyrics and translations with a new transcription?",
         )
-          return;
-        if (op === "audio") {
-          rows = [];
-          const count = Math.ceil(duration / (600 * S));
-          for (let chunk = 0; chunk < count; chunk++) {
-            if (cancel.current) throw Error("Cancelled");
-            Busy("OpenAI audio " + (chunk + 1) + " / " + count);
-            const result = await gateway("audio", {
-              provider: "OpenAI",
-              asset: p.audio,
-              project: p.id,
-              chunk,
-            });
-            const next = await worker<Line[]>("provider", {
-              result,
-              offset: chunk * 600,
-            });
-            rows.push(...next);
-            if (next.length) {
-              edit({ lines: rows.slice(), transcript: rows.slice() });
-              await persist(useStudio.getState().p);
-            }
-          }
-        } else {
-          Busy("Transcribing on " + p.device + "…");
-          const local = (device: string, compute: string) =>
-            worker<{ lines: Line[]; language: string }>("transcribe", {
-              ...params,
-              device,
-              compute,
-            });
-          const result = await local(params.device, params.compute).catch(
-            async (e) => {
-              if (
-                params.device !== "cuda" ||
-                !gpuFailure(e) ||
-                cancel.current ||
-                !confirm(String(e) + "\nRetry on CPU using INT8?")
-              )
-                throw e;
-              edit({ device: "cpu", compute: "int8" });
-              Busy("Retrying on CPU…");
-              return local("cpu", "int8");
-            },
-          );
-          rows = result.lines;
-          language = result.language;
-          if (
-            rows.some((l) =>
-              /(.{1,12})\1{7}/u.test(l.text.replace(/\s/g, "")),
-            ) &&
-            confirm(
-              "Excessive repetition detected. Retry locally without previous segment context? Cancel keeps the current transcription for review.",
-            )
-          ) {
-            const retry = await worker<{ lines: Line[]; language: string }>(
-              "transcribe",
-              {
-                ...params,
-                device: useStudio.getState().p.device,
-                compute: useStudio.getState().p.compute,
-                context: false,
-              },
-            );
-            rows = retry.lines;
-            language = retry.language;
-          }
-        }
-        if (rows.some((l) => l.start < 0 || l.start >= duration))
-          throw Error("Transcription outside audio bounds");
-        rows = rows.map((l) => ({
-          ...l,
-          end: Math.min(duration, l.end),
-          chars: l.chars
-            .filter((c) => c.start < duration)
-            .map((c) => ({ ...c, end: Math.min(c.end, duration) })),
-        }));
-        edit({ lines: rows, transcript: rows, language });
-        await persist(useStudio.getState().p);
-      }
-      if (!rows.length) throw Error("Add lyrics first");
-      const eligible = (l: Line) =>
-        !l.locked && (!only || l.id === selected?.id);
-      if (op === "align" || (op === "auto" && p.autoAlign)) {
-        if (
-          language !== "zh" &&
-          !confirm(
-            "WhisperX may download a large alignment model for this language. Continue?",
-          )
-        )
-          return;
-        if (!language) throw Error("Choose an alignment language first");
-        Busy("Loading WhisperX…");
-        const result = await worker<Line[]>("align", {
-          ...params,
-          device: p.alignmentDevice || "cpu",
-          language,
-          lines: rows.filter(eligible),
-        });
-        rows = rows.map((l) => result.find((x) => x.id === l.id) || l);
-        edit({ lines: rows });
-        await persist(useStudio.getState().p);
-      }
-      if (op === "auto" || op === "pinyin") {
-        Busy("Generating Pinyin…");
-        const updated = await worker<Line[]>("pinyin", {
-          lines: rows.filter(eligible),
-          style: "tone",
-        });
-        const byID = new Map(updated.map((l) => [l.id, l]));
-        rows = rows.map((l) => byID.get(l.id) || l);
-        edit({ lines: rows });
-        await persist(useStudio.getState().p);
-      }
-      if (op === "translate" || (op === "auto" && p.autoTranslate)) {
-        if (!p.targets.length) throw Error("Choose a target language");
-        for (const target of p.targets) {
-          if (cancel.current) return;
-          const pending = rows
-            .filter(eligible)
-            .map(({ id, text }) => ({ id, text }));
-          for (let start = 0; start < pending.length; start += 24) {
-            const data = pending.slice(start, start + 24);
-            if (cancel.current) return;
-
-            Busy(
-              "Translating into " +
-                target +
-                " · " +
-                (start + 1) +
-                "–" +
-                (start + data.length) +
-                " / " +
-                pending.length,
-            );
-            const send = (provider: string) =>
-              gateway<{ id: string; translation: string }[]>("translate", {
-                ...config(provider),
-                project: p.id,
-                style: p.mode,
-                target,
-                rows: data,
-              });
-            const translated = await send(p.provider).catch(async (e) => {
-              const next = p.fallback;
-              if (
-                !next ||
-                next === p.provider ||
-                cancel.current ||
-                !/Rate limited|Provider HTTP 50[234]|Authentication or permission/.test(
-                  String(e),
-                )
-              )
-                throw e;
-              if (
-                !confirm(
-                  String(e) +
-                    "\nUse " +
-                    next +
-                    " for this target? A separate request may be billed.",
-                )
-              )
-                throw e;
-              return send(next);
-            });
-            rows = rows.map((l) => {
-              const r = translated.find((x) => x.id === l.id);
-              return r
-                ? {
-                    ...l,
-                    translations: {
-                      ...l.translations,
-                      [target]: r.translation,
-                    },
-                  }
-                : l;
-            });
-            edit({ lines: rows });
+      )
+        return;
+      if (op === "audio") {
+        rows = [];
+        const count = Math.ceil(duration / (600 * S));
+        for (let chunk = 0; chunk < count; chunk++) {
+          if (cancel.current) throw Error("Cancelled");
+          Busy("OpenAI audio " + (chunk + 1) + " / " + count);
+          const result = await gateway("audio", {
+            provider: "OpenAI",
+            asset: p.audio,
+            project: p.id,
+            chunk,
+          });
+          const next = await worker<Line[]>("provider", {
+            result,
+            offset: chunk * 600,
+          });
+          rows.push(...next);
+          if (next.length) {
+            edit({ lines: rows.slice(), transcript: rows.slice() });
             await persist(useStudio.getState().p);
           }
-          if (!pending.length) throw Error("No unlocked lines");
+        }
+      } else {
+        Busy("Transcribing on " + p.device + "…");
+        const local = (device: string, compute: string) =>
+          worker<{ lines: Line[]; language: string }>("transcribe", {
+            ...params,
+            device,
+            compute,
+          });
+        const result = await local(params.device, params.compute).catch(
+          async (e) => {
+            if (
+              params.device !== "cuda" ||
+              !gpuFailure(e) ||
+              cancel.current ||
+              !confirm(String(e) + "\nRetry on CPU using INT8?")
+            )
+              throw e;
+            edit({ device: "cpu", compute: "int8" });
+            Busy("Retrying on CPU…");
+            return local("cpu", "int8");
+          },
+        );
+        rows = result.lines;
+        language = result.language;
+        if (
+          rows.some((l) => /(.{1,12})\1{7}/u.test(l.text.replace(/\s/g, ""))) &&
+          confirm(
+            "Excessive repetition detected. Retry locally without previous segment context? Cancel keeps the current transcription for review.",
+          )
+        ) {
+          const retry = await worker<{ lines: Line[]; language: string }>(
+            "transcribe",
+            {
+              ...params,
+              device: useStudio.getState().p.device,
+              compute: useStudio.getState().p.compute,
+              context: false,
+            },
+          );
+          rows = retry.lines;
+          language = retry.language;
         }
       }
-    });
+      if (rows.some((l) => l.start < 0 || l.start >= duration))
+        throw Error("Transcription outside audio bounds");
+      rows = rows.map((l) => ({
+        ...l,
+        end: Math.min(duration, l.end),
+        chars: l.chars
+          .filter((c) => c.start < duration)
+          .map((c) => ({ ...c, end: Math.min(c.end, duration) })),
+      }));
+      edit({ lines: rows, transcript: rows, language });
+      await persist(useStudio.getState().p);
+    }
+    if (!rows.length) throw Error("Add lyrics first");
+    const eligible = (l: Line) => !l.locked && (!only || l.id === selected?.id);
+    if (op === "align" || (op === "auto" && p.autoAlign)) {
+      if (
+        language !== "zh" &&
+        !confirm(
+          "WhisperX may download a large alignment model for this language. Continue?",
+        )
+      )
+        return;
+      if (!language) throw Error("Choose an alignment language first");
+      Busy("Loading WhisperX…");
+      const result = await worker<Line[]>("align", {
+        ...params,
+        device: p.alignmentDevice || "cpu",
+        language,
+        lines: rows.filter(eligible),
+      });
+      rows = rows.map((l) => result.find((x) => x.id === l.id) || l);
+      edit({ lines: rows });
+      await persist(useStudio.getState().p);
+    }
+    if ((op === "auto" && pinyin) || op === "pinyin") {
+      Busy("Generating Pinyin…");
+      const updated = await worker<Line[]>("pinyin", {
+        lines: rows.filter(eligible),
+        style: "tone",
+      });
+      const byID = new Map(updated.map((l) => [l.id, l]));
+      rows = rows.map((l) => byID.get(l.id) || l);
+      edit({ lines: rows });
+      await persist(useStudio.getState().p);
+    }
+    if (op === "translate" || (op === "auto" && p.autoTranslate)) {
+      if (!p.targets.length) throw Error("Choose a target language");
+      for (const target of p.targets) {
+        if (cancel.current) return;
+        const pending = rows
+          .filter(eligible)
+          .map(({ id, text }) => ({ id, text }));
+        for (let start = 0; start < pending.length; start += 24) {
+          const data = pending.slice(start, start + 24);
+          if (cancel.current) return;
+
+          Busy(
+            "Translating into " +
+              target +
+              " · " +
+              (start + 1) +
+              "–" +
+              (start + data.length) +
+              " / " +
+              pending.length,
+          );
+          const send = (provider: string) =>
+            gateway<{ id: string; translation: string }[]>("translate", {
+              ...config(provider),
+              project: p.id,
+              style: p.mode,
+              target,
+              rows: data,
+            });
+          const translated = await send(p.provider).catch(async (e) => {
+            const next = p.fallback;
+            if (
+              !next ||
+              next === p.provider ||
+              cancel.current ||
+              !/Rate limited|Provider HTTP 50[234]|Authentication or permission/.test(
+                String(e),
+              )
+            )
+              throw e;
+            if (
+              !confirm(
+                String(e) +
+                  "\nUse " +
+                  next +
+                  " for this target? A separate request may be billed.",
+              )
+            )
+              throw e;
+            return send(next);
+          });
+          rows = rows.map((l) => {
+            const r = translated.find((x) => x.id === l.id);
+            return r
+              ? {
+                  ...l,
+                  translations: {
+                    ...l.translations,
+                    [target]: r.translation,
+                  },
+                }
+              : l;
+          });
+          edit({ lines: rows });
+          await persist(useStudio.getState().p);
+        }
+        if (!pending.length) throw Error("No unlocked lines");
+      }
+    }
   }
   function exportVideo() {
     audio.current?.pause();
@@ -845,10 +930,20 @@ function Studio() {
           ))}
         </div>
       );
+    if (modal === "Social Media Importer")
+      return (
+        <Importer
+          run={run}
+          apply={insertDownload}
+          local={() => importFiles()}
+          fail={fail}
+        />
+      );
     if (modal === "Media Library")
       return (
         <div className="stack">
           <B onClick={() => importFiles()}>Import media</B>
+          <B onClick={() => open("Social Media Importer")}>Import from URL</B>
           <input
             placeholder="Search files"
             value={search}
@@ -976,6 +1071,7 @@ function Studio() {
     if (modal === "Settings")
       return (
         <div className="stack">
+          <DownloaderSettings />
           <label className="row">
             <input
               type="checkbox"
@@ -1041,8 +1137,12 @@ function Studio() {
       );
     return (
       <div className="stack">
-        <img className="about-logo" src="/karaflow.png" alt="KaraFlow AI Karaoke Lyrics Studio" />
-        <h3>KaraFlow · 0.3.4</h3>
+        <img
+          className="about-logo"
+          src="/karaflow.png"
+          alt="KaraFlow AI Karaoke Lyrics Studio"
+        />
+        <h3>KaraFlow · 0.4.0</h3>
         <p>
           Windows development build. Faster-Whisper, WhisperX, Pypinyin and
           FFmpeg run locally. Translation requires a provider account.
@@ -1055,7 +1155,7 @@ function Studio() {
       <header data-tauri-drag-region>
         <div className="brand" data-tauri-drag-region>
           <img src="/karaflow-icon.png" alt="" draggable={false} />
-          KaraFlow <small>v0.3.4 dev</small>
+          KaraFlow <small>v0.4.0 dev</small>
         </div>
         <label className="projectName">
           Project{" "}
@@ -1111,7 +1211,13 @@ function Studio() {
             const Icon = glyphs[i];
             return (
               <button
-                className={i === 0 ? "on" : ""}
+                className={
+                  i === 0
+                    ? "on"
+                    : n === "Social Media Importer"
+                      ? "social-link"
+                      : ""
+                }
                 key={n}
                 onClick={() => open(n)}
               >
@@ -1145,10 +1251,19 @@ function Studio() {
                 <List />
               </button>
             </div>
-            <B className="import" onClick={() => importFiles()}>
-              <Plus />
-              Import
-            </B>
+            <div className="row">
+              <B className="import" onClick={() => importFiles()}>
+                <Plus />
+                Import
+              </B>
+              <B
+                title="Import from URL"
+                aria-label="Import from URL"
+                onClick={() => open("Social Media Importer")}
+              >
+                <Link2 /> URL
+              </B>
+            </div>
             {p.assets.length ? (
               mediaCards
             ) : (
@@ -1291,7 +1406,11 @@ function Studio() {
           })}
           <audio
             ref={audio}
-            src={mixed || url(song, p.stem)}
+            src={
+              mixed ||
+              url(song, p.stem) ||
+              (visual?.kind === "video" ? url(visual) : undefined)
+            }
             onPlay={() => Playing(true)}
             onPause={() => Playing(false)}
             onError={() => {

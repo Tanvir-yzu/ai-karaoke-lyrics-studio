@@ -69,7 +69,16 @@ export type Layer = Span & {
   locked: boolean;
   height: number;
 };
+export const fits = [
+  "Fit",
+  "Fill",
+  "Crop",
+  "Stretch",
+  "Blurred background",
+] as const;
 export const defaults = {
+  highlight: true,
+  fit: "Crop",
   pattern: "None",
   gradient: false,
   gradientEnd: "#413073",

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   defaults,
+  fits,
   fresh,
   useStudio,
   type Asset,
@@ -118,6 +119,8 @@ const style = z.object({
   showText: b,
   showVideo: b,
   pattern: z.enum(patterns),
+  highlight: b,
+  fit: z.enum(fits),
   gradient: b,
   gradientEnd: color,
   shadow: n.max(30),

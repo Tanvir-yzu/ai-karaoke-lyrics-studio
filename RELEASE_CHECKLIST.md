@@ -22,3 +22,10 @@
 - [ ] Signing and release approval
 
 Keep the application prerelease while gates remain open.
+## KaraFlow 0.4.0 development build
+
+- [x] Test the CC0 direct video path, cancellation, URL rejection, SQLite recovery, undo and style compatibility.
+- [x] Run TypeScript, Vitest, ESLint, Rust tests, Clippy, Python tests, Ruff and frame sync.
+- [ ] Verify creator-authorized social links and test partial transfers on a real throttled network.
+- [ ] Verify clean Windows install and upgrade, optional packages, signing, full license obligations and removal before public release.
+- [ ] Re-run tests/check_installer.py on every rebuilt NSIS artifact and update its digest.

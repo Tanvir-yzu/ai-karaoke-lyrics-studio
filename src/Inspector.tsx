@@ -1,4 +1,4 @@
-import { backdrop, modern, patterns } from "./templates";
+import { backdrop, modern, patterns, classic } from "./templates";
 import { useState, useEffect, useRef } from "react";
 import {
   Sparkles,
@@ -18,6 +18,7 @@ import { Button as B } from "./components/ui/button";
 import {
   useStudio,
   defaults,
+  fits,
   type Project,
   type Style,
   type Line,
@@ -437,45 +438,7 @@ export function Templates({ close }: { close: () => void }) {
   const [custom, C] = useState<Record<string, Style>>(
     JSON.parse(localStorage.getItem("templates") || "{}"),
   );
-  const dark = {
-    background: "#13131c",
-    text: "#f4f2fa",
-    py: "#ded6f7",
-    translation: "#fcfafc",
-    upcoming: "#c5bdd6",
-    completed: "#b895ff",
-  };
-  const options: Record<string, Partial<Style>> = {
-    "Chinese Language Learning": {},
-    "Minimal White": {
-      background: "#ffffff",
-      showVideo: false,
-      rows: 4,
-      mode: "Color",
-    },
-    "Dark Cinematic": { ...dark, videoHeight: 55, rows: 2 },
-    "Neon Karaoke": {
-      ...dark,
-      mode: "Glow",
-      active: "#20ffe8",
-      showVideo: false,
-    },
-    "Traditional Chinese": {
-      font: "SimSun",
-      active: "#df4545",
-      mode: "Underline",
-    },
-    "Modern Language Learning": { background: "#dceefe", active: "#57b4ff" },
-    "Fullscreen Music Video": { ...dark, full: true, videoHeight: 73, rows: 1 },
-    "Bilingual Subtitles": { ...dark, pinyin: false, rows: 2, mode: "Line" },
-    "Trilingual Subtitles": { rows: 2, videoHeight: 48 },
-    "Social Media Lyrics": {
-      ...dark,
-      active: "#ffa1d5",
-      mode: "Fill",
-      rows: 2,
-    },
-  };
+  const options = classic;
   const gallery = (
     heading: string,
     entries: Record<string, Partial<Style>>,
@@ -1003,6 +966,7 @@ export function Inspector({
                 ))}
               </select>
             </label>
+            {check("highlight", "Timed highlighting")}
             {check("progress", "Progress bar")}
           </>
         )}
@@ -1025,6 +989,17 @@ export function Inspector({
           <>
             {check("showVideo", "Video panel")}
             {check("full", "Fullscreen visual")}
+            <label>
+              Video fit
+              <select
+                value={s.fit}
+                onChange={(e) => style({ fit: e.target.value })}
+              >
+                {fits.map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+            </label>
             {check("gradient", "Gradient background")}
             <label>
               Background pattern

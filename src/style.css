@@ -1022,3 +1022,46 @@ summary {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
+.platforms,
+.url-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+.platforms button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  padding: 1rem 0.2rem;
+  border: 1px solid var(--stroke);
+  border-radius: 0.8rem;
+  background: #1d1d2a;
+}
+.platforms button[aria-pressed="true"] {
+  border-color: #ca8aff;
+  background: linear-gradient(120deg, #51268a, #242758);
+}
+.platforms button:nth-child(1) svg:first-child {
+  color: #65a5ff;
+}
+.platforms button:nth-child(2) svg:first-child {
+  color: #ff86bf;
+}
+.platforms button:nth-child(3) svg:first-child {
+  color: #ff6262;
+}
+.url-grid {
+  grid-template-columns: 1.4fr 1fr 1fr;
+}
+.url-grid select {
+  min-width: 0;
+  width: 100%;
+}
+nav button.social-link {
+  white-space: normal;
+  text-align: left;
+}
+.social small {
+  overflow-wrap: anywhere;
+}

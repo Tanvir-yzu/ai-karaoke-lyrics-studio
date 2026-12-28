@@ -13,3 +13,11 @@ Thread and job limits are conservative. A single worker slot and an export slot 
 src/portable.tsx selects a composition-only schema. archive.rs streams bounded hashed members without using member paths from the manifest. Layers.tsx controls overlays and source trims. mix.rs creates cached audio mixes for preview and export. billing.rs calculates usage estimates. network.rs implements endpoint constraints, response limits and discovery retries.
 
 Caption layers map the current output time to a source clock. paint.ts groups Chinese, Pinyin and translation channels with equal clocks into a shared pass. Trimmed and moved channels follow their individual source time, using the same paint function in export. A lane ID groups split clips. Imported legacy clips use their ID as the initial lane ID. Main video layers take precedence over the original visual. The project audio duration still sets the master clock.
+
+## KaraFlow 0.4.0 development build
+
+The React importer uses the existing serialized job scheduler for analysis and transfer. Rust supervises an isolated Python process over JSON stdin and line-delimited stdout, forwards transfer measurements through the transfer event, and owns cancellation, media validation, FFmpeg encoding, proxy creation and SQLite history. The child receives no provider credentials. It uses explicit yt-dlp extractors for selected social sites or reads a bounded preview prefix for direct media. The original URL stays out of persistent history.
+
+Startup creates additive downloads and download_settings tables on v3 databases and marks interrupted transfers. A per-project request fingerprint reuses completed results while the media engine deduplicates actual bytes by content hash. Original downloads live under downloads/<project UUID> or a user-selected base. The existing media cache holds previews, waveforms and PCM audio.
+
+The editor updates assets, audio, visual, style and dimensions in one undoable operation. The main timeline reads audio and visual directly. Locked replacement clips are rejected. Optional AI processing uses the same persistent stages and provider controls as manual editing. The shared canvas handles Fit, Fill, Crop with vertical focus, Stretch and Blurred background. Older styles default to Crop.

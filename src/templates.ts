@@ -210,3 +210,43 @@ export function backdrop(
   }
   ctx.restore();
 }
+
+const dark = {
+  background: "#13131c",
+  text: "#f4f2fa",
+  py: "#ded6f7",
+  translation: "#fcfafc",
+  upcoming: "#c5bdd6",
+  completed: "#b895ff",
+};
+export const classic: Record<string, Partial<Style>> = {
+  "Chinese Language Learning": {},
+  "Minimal White": {
+    background: "#ffffff",
+    showVideo: false,
+    rows: 4,
+    mode: "Color",
+  },
+  "Dark Cinematic": { ...dark, videoHeight: 55, rows: 2 },
+  "Neon Karaoke": {
+    ...dark,
+    mode: "Glow",
+    active: "#20ffe8",
+    showVideo: false,
+  },
+  "Traditional Chinese": {
+    font: "SimSun",
+    active: "#df4545",
+    mode: "Underline",
+  },
+  "Modern Language Learning": { background: "#dceefe", active: "#57b4ff" },
+  "Fullscreen Music Video": { ...dark, full: true, videoHeight: 73, rows: 1 },
+  "Bilingual Subtitles": { ...dark, pinyin: false, rows: 2, mode: "Line" },
+  "Trilingual Subtitles": { rows: 2, videoHeight: 48 },
+  "Social Media Lyrics": {
+    ...dark,
+    active: "#ffa1d5",
+    mode: "Fill",
+    rows: 2,
+  },
+};

@@ -33,7 +33,7 @@ fn input(s: &Studio, path: &Path) -> Command {
     .arg(path);
     c
 }
-async fn probe(s: &Studio, path: &Path) -> R<V> {
+pub(super) async fn probe(s: &Studio, path: &Path) -> R<V> {
     let b = run(s
         .binary("ffprobe")
         .args([
@@ -100,7 +100,7 @@ pub async fn import_media(s: State<'_, Studio>, drop_files: bool) -> R<Vec<V>> {
     tokio::select! { result=work=>result,_=s.cloud_stop.notified()=>Err("Cancelled".into())}
 }
 async fn prepare_media(s: State<'_, Studio>, drop_files: bool) -> R<Vec<V>> {
-    let extensions = [
+    const EXTENSIONS: &[&str] = &[
         "mp3", "wav", "flac", "aac", "m4a", "ogg", "mp4", "mov", "mkv", "webm", "avi", "png",
         "jpg", "jpeg", "webp",
     ];
@@ -110,7 +110,7 @@ async fn prepare_media(s: State<'_, Studio>, drop_files: bool) -> R<Vec<V>> {
         std::mem::take(&mut *s.dropped.lock().map_err(err)?)
     } else {
         rfd::AsyncFileDialog::new()
-            .add_filter("Media", &extensions)
+            .add_filter("Media", EXTENSIONS)
             .pick_files()
             .await
             .unwrap_or_default()
@@ -118,6 +118,9 @@ async fn prepare_media(s: State<'_, Studio>, drop_files: bool) -> R<Vec<V>> {
             .map(|p| p.path().to_owned())
             .collect()
     };
+    prepare(&s, paths, EXTENSIONS).await
+}
+pub(super) async fn prepare(s: &Studio, paths: Vec<PathBuf>, extensions: &[&str]) -> R<Vec<V>> {
     let mut assets = vec![];
     for path in paths {
         let ext = path
@@ -139,7 +142,7 @@ async fn prepare_media(s: State<'_, Studio>, drop_files: bool) -> R<Vec<V>> {
         .map_err(err)??;
         let dir = s.folder(&key)?;
         fs::create_dir_all(&dir).map_err(err)?;
-        let info = probe(&s, &path).await?;
+        let info = probe(s, &path).await?;
         let streams = info["streams"].as_array().ok_or("Missing streams")?;
         let audio = streams.iter().find(|a| a["codec_type"] == "audio");
         let video = streams
@@ -162,20 +165,20 @@ async fn prepare_media(s: State<'_, Studio>, drop_files: bool) -> R<Vec<V>> {
         if audio.is_some() {
             report("Extracting stereo WAV")?;
             convert(
-                &s,
+                s,
                 &path,
                 &wav,
                 &["-vn", "-ac", "2", "-ar", "44100", "-c:a", "pcm_s16le"],
             )
             .await?;
-            duration = probe(&s, &wav).await?["format"]["duration"]
+            duration = probe(s, &wav).await?["format"]["duration"]
                 .as_str()
                 .ok_or("No audio duration")?
                 .parse()
                 .map_err(err)?;
             report("Measuring waveform")?;
             let bytes =
-                run(input(&s, &wav).args(["-ac", "1", "-ar", "1000", "-f", "s16le", "pipe:1"]))
+                run(input(s, &wav).args(["-ac", "1", "-ar", "1000", "-f", "s16le", "pipe:1"]))
                     .await?;
             for part in bytes.chunks(2 * (bytes.len() / 8000).max(1)) {
                 peaks.push(
@@ -193,10 +196,10 @@ async fn prepare_media(s: State<'_, Studio>, drop_files: bool) -> R<Vec<V>> {
             report("Preparing proxy")?;
             let src = dir.join(if image { "image.jpg" } else { "preview.mp4" });
             if image {
-                convert(&s, &path, &src, &["-frames:v", "1", "-q:v", "2"]).await?
+                convert(s, &path, &src, &["-frames:v", "1", "-q:v", "2"]).await?
             } else {
                 convert(
-                    &s,
+                    s,
                     &path,
                     &src,
                     &[
@@ -218,7 +221,7 @@ async fn prepare_media(s: State<'_, Studio>, drop_files: bool) -> R<Vec<V>> {
                 .await?
             }
             report("Preparing thumbnail")?;
-            convert(&s, &src, &thumb, &["-frames:v", "1", "-vf", "scale=360:-2"]).await?;
+            convert(s, &src, &thumb, &["-frames:v", "1", "-vf", "scale=360:-2"]).await?;
             src
         } else {
             wav

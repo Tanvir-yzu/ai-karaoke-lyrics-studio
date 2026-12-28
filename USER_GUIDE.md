@@ -28,3 +28,9 @@ With a layer selected use Ctrl+B to split, Ctrl+D to duplicate, Delete to remove
 In the lyric editor choose a character and enter a signed millisecond offset. A shift can shorten adjacent unlocked characters. Select the last character with Through to realign a consecutive unlocked Mandarin span using the neighboring boundaries. Apply edits commits the result. Undo restores the prior document. Inspect timing by ear before relying on it.
 
 History & Usage shows result cache size and retry actions. Clear results only if you accept possible new provider charges. Interrupted jobs are recorded on next launch. Retry rechecks the source and warns if the saved document changed. Reopen the original project before retrying. Download retries use the recorded model size. Jobs do not silently resend content.
+
+## KaraFlow 0.4.0 development build
+
+Open Social Media Importer or Media Library > Import from URL. Paste a permitted HTTPS link. Select the matching site or leave automatic detection enabled. Confirm your rights, analyze, choose streams, quality, output, style and canvas. Direct files may omit preview details when metadata is stored near the end.
+
+Open Automation and saving to enable transcription, alignment, Pinyin or cloud translation. Existing lyrics are preserved. For a separate composition, use Downloads > New project. Video only skips audio extraction. Add an audio source before lyric processing or final export. Choose a destination or check the verified downloader in Settings. Retry requires the original URL after reopening the panel. Removing history keeps the downloaded files.

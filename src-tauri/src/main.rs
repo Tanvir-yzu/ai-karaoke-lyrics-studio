@@ -6,6 +6,7 @@ mod jobs;
 mod media;
 mod mix;
 mod network;
+mod social;
 use rusqlite::{params, Connection};
 use serde_json::{json, Value as V};
 use std::{
@@ -35,6 +36,7 @@ fn hash(input: impl AsRef<[u8]>) -> String {
 struct Studio {
     _ownership: Option<fs::File>,
     cloud_stop: tokio::sync::Notify,
+    social_slot: tokio::sync::Mutex<()>,
     mix_slot: tokio::sync::Mutex<()>,
     cloud_slot: tokio::sync::Mutex<()>,
     root: PathBuf,
@@ -118,6 +120,7 @@ fn migrate(db: &Connection) -> R<()> {
         db.execute_batch(include_str!("../migrations/003.sql"))
             .map_err(err)?
     }
+    social::init(db)?;
     jobs::recover(db)
 }
 #[tauri::command]
@@ -420,6 +423,7 @@ fn main() {
                 _ownership: ownership,
                 root,
                 cloud_stop: Default::default(),
+                social_slot: Default::default(),
                 mix_slot: Default::default(),
                 cloud_slot: Default::default(),
                 resources: app.path().resource_dir()?,
@@ -468,6 +472,7 @@ fn main() {
             worker,
             cancel,
             media::import_media,
+            social::social,
             mix::mix,
             media::begin,
             media::frame,

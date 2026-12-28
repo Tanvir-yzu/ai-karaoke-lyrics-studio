@@ -81,6 +81,36 @@ export function paint(
       ih * k,
     );
   }
+  function mainVisual(
+    source: HTMLVideoElement | HTMLImageElement,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+  ) {
+    const iw = "videoWidth" in source ? source.videoWidth : source.naturalWidth,
+      ih = "videoHeight" in source ? source.videoHeight : source.naturalHeight;
+    if (!iw || !ih || ("readyState" in source && source.readyState < 2)) return;
+    const draw = (k: number, anchor = 0.5) =>
+      ctx.drawImage(
+        source,
+        x + (width - iw * k) / 2,
+        y + (height - ih * k) * anchor,
+        iw * k,
+        ih * k,
+      );
+    const cover = Math.max(width / iw, height / ih);
+    if (s.fit === "Stretch") return ctx.drawImage(source, x, y, width, height);
+    if (s.fit === "Blurred background") {
+      ctx.save();
+      ctx.filter = "blur(" + Math.max(4, (24 * u * canvas.width) / w) + "px)";
+      draw(cover * 1.14);
+      ctx.restore();
+    }
+    if (s.fit === "Fit" || s.fit === "Blurred background")
+      return draw(Math.min(width / iw, height / ih));
+    draw(cover, s.fit === "Fill" || s.full ? 0.5 : s.videoY / 100);
+  }
   const layers = p.layers.filter((l) => l.visible && active(l, t));
   for (const l of layers)
     if (l.kind === "background")
@@ -90,7 +120,7 @@ export function paint(
     media = main ? sources?.get(main.id) : undefined;
   const passes = captionPasses(p, t);
   if (s.full && s.showVideo) {
-    layer(media || undefined, 50, 50, 100, true);
+    if (media) mainVisual(media, 0, 0, w, h);
     ctx.fillStyle = "#0005";
     ctx.fillRect(0, 0, w, h);
   }
@@ -119,14 +149,7 @@ export function paint(
       ih &&
       (!("readyState" in media) || media.readyState >= 2)
     ) {
-      const scale = Math.max((w - 2 * m) / iw, vh / ih);
-      ctx.drawImage(
-        media,
-        (w - iw * scale) / 2,
-        m + ((vh - ih * scale) * s.videoY) / 100,
-        iw * scale,
-        ih * scale,
-      );
+      mainVisual(media, m, m, w - 2 * m, vh);
     } else {
       const peaks = p.assets.find((a) => a.id === p.audio)?.peaks;
       if (peaks)
@@ -224,8 +247,8 @@ export function paint(
           const word =
             s.mode === "Word" ? l.words.find((z) => z.id === c.wordId) : null;
           const timing = s.mode === "Line" ? l : word || c,
-            hot = active(timing, t),
-            done = t >= timing.end,
+            hot = s.highlight !== false && active(timing, t),
+            done = s.highlight !== false && t >= timing.end,
             b = widths[j] * size,
             center = x + b / 2;
           const normal = on ? s.text : s.upcoming,

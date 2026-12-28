@@ -8,3 +8,9 @@
 6. In a disposable Windows account or VM, install 0.2.0, save a fixture with optional models and a test credential, close it, back up data, upgrade via NSIS and compare projects, cache, settings and credentials. Test clean installation separately. Verify uninstall retention only with authorization. Complete dependency and license review, sign and repeat section 49 before release.
 
 See BUILD_GUIDE.md for commands and TEST_REPORT.md for the last evidence. Restore source from checkpoint-v0.1.1-503366f in a separate worktree if needed. Never open the migrated production database with an older build during testing.
+## KaraFlow 0.4.0 development build
+
+- Test creator-authorized public uploads separately on each platform, including Shorts, Reels, separate tracks and expired CDN links. Record extractor versions and platform permission.
+- Test slow transfers, disk exhaustion, forced termination and recovery on another Windows PC. Recovery within a transfer uses HTTP validators. After a restart, reanalyze the source.
+- Exercise a full upgrade, rollback, removal and reinstall with existing projects and optional model caches. Confirm playback associations and combined import-to-export on that machine.
+- Review future yt-dlp wheels, update both hash pins and repeat the offline installer checks before distribution.

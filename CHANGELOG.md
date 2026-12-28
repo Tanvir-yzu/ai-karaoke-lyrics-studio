@@ -32,3 +32,9 @@ Separate WhisperX and transcription device selection, offer CPU recovery, improv
 
 ## 0.1.0
 Initial local desktop build with SQLite, managed media, local AI, cloud adapters, editable karaoke, CPU export, native smoke harness and NSIS setup.
+## KaraFlow 0.4.0 development build
+
+- Added Social Media Importer, URL analysis, a persistent Downloads panel and per-project destinations.
+- Added stream selection, MP4, WebM, MP3 and WAV conversion, real transfer statistics, retry and cancellation.
+- Added template selection, social canvas ratios, five video fits, optional local lyric processing and opt-in translation.
+- Included the verified yt-dlp wheel in the Windows development installer. The application identifier and credential namespace are unchanged.
