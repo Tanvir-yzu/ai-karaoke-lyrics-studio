@@ -1,3 +1,5 @@
+import { Rail, Palette, Splitter, StatusBar, useLayout } from "./Shell";
+import {ModelPage} from "./ModelPage";
 import { useUpdates } from "./Updates";
 import { saveBeforeUpgrade } from "./updatePolicy";
 import { version as appVersion } from "../package.json";
@@ -23,14 +25,7 @@ import {
   Save,
   FolderOpen,
   Link2,
-  Home,
-  PlusSquare,
-  Folder,
-  PanelsTopLeft,
   Sparkles,
-  Settings,
-  HelpCircle,
-  Info,
   Plus,
   Music,
   Film,
@@ -44,17 +39,12 @@ import {
   Minus,
   Square,
   X,
-  KeyRound,
-  History,
-  Cpu,
   LayoutGrid,
   List,
   AudioLines,
   Ellipsis,
   Trash2,
   LoaderCircle,
-  SlidersHorizontal,
-  ShieldCheck,
 } from "lucide-react";
 import "@fontsource/inter/400.css";
 import "@fontsource/inter/600.css";
@@ -64,7 +54,7 @@ import "@fontsource/noto-sans-bengali/400.css";
 import "@fontsource/noto-sans-arabic/400.css";
 import "./style.css";
 import { Publisher, routes, useReminders } from "./Publisher";
-import { Send } from "lucide-react";
+
 import { Button as B } from "./components/ui/button";
 import {
   clock,
@@ -101,49 +91,14 @@ import { Usage } from "./Usage";
 import { mix, sync, type MediaMap } from "./Layers";
 import { Portable } from "./portable";
 import { Bulk, Editor, splitLine } from "./Editor";
-import { Api, config, Inspector, ModelPage, Templates } from "./Inspector";
+import { Api, config, Inspector, Templates } from "./Inspector";
 import { serialize } from "./subtitles";
-const nav = [
-  "Dashboard",
-  "New Project",
-  "My Projects",
-  "Media Library",
-  "Audio & Lyrics",
-  "Audio Editor",
-  "Social Media Importer",
-  "Social Media Publisher",
-  "Templates",
-  "AI Tools",
-  "AI Model Manager",
-  "API Management",
-  "History & Usage",
-  "Settings",
-  "Help",
-  "About",
-];
-const glyphs = [
-  Home,
-  PlusSquare,
-  Folder,
-  Film,
-  Music,
-  SlidersHorizontal,
-  Link2,
-  Send,
-  PanelsTopLeft,
-  Sparkles,
-  Cpu,
-  KeyRound,
-  History,
-  Settings,
-  HelpCircle,
-  Info,
-];
 const win = getCurrentWindow();
 const save = (p: Project) => project("save", p);
 type Recent = { id: string; name: string; updated: number };
 type Log = { kind: string; detail: Record<string, unknown>; created: number };
 function Studio() {
+  const layout = useLayout();
   const { p, edit, load } = useStudio();
   const [tab, Tab] = useState("Translation"),
     [modal, Open] = useState(""),
@@ -347,6 +302,11 @@ function Studio() {
   useEffect(() => {
     const fn = listen("files", () => importFiles(true));
     const keys = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.code === "KeyK" && !busy && !modal) {
+        e.preventDefault();
+        open("Commands");
+        return;
+      }
       if (e.key === "Escape") {
         if (msg) Msg("");
         else close();
@@ -963,6 +923,7 @@ function Studio() {
     </div>
   );
   const modalBody = () => {
+    if (modal === "Commands") return <Palette open={open} />;
     if (modal === "Export video")
       return (
         <div className="stack">
@@ -1293,7 +1254,7 @@ function Studio() {
     );
   };
   return (
-    <main>
+    <main style={layout.style}>
       {updater.toast}
       <header data-tauri-drag-region>
         <div className="brand" data-tauri-drag-region>
@@ -1350,32 +1311,11 @@ function Studio() {
         </div>
       </header>
       <div className="workspace">
-        <nav className="panel">
-          {nav.map((n, i) => {
-            const Icon = glyphs[i];
-            return (
-              <button
-                className={
-                  i === 0
-                    ? "on"
-                    : n.startsWith("Social Media")
-                      ? "social-link"
-                      : ""
-                }
-                key={n}
-                onClick={() => open(n)}
-              >
-                <Icon />
-                {n}
-              </button>
-            );
-          })}
-          <div className="grow" />
-          <div className="local">
-            <ShieldCheck />
-            Local workspace
-          </div>
-        </nav>
+        <Rail
+          open={open}
+          active={modal || (tab === "Transcribe" ? "AI Tools" : "Dashboard")}
+          layout={layout}
+        />
         <div className="left">
           <section className="panel library">
             <div className="row">
@@ -1495,6 +1435,7 @@ function Studio() {
             </B>
           </section>
         </div>
+        <Splitter field="library" layout={layout} />
         <section className="preview">
           <div
             className="screen"
@@ -1631,6 +1572,7 @@ function Studio() {
             </button>
           </div>
         </section>
+        <Splitter field="inspector" layout={layout} />
         <Inspector
           tab={tab}
           setTab={Tab}
@@ -1641,6 +1583,7 @@ function Studio() {
           exportVideo={exportVideo}
         />
       </div>
+      <Splitter field="timeline" layout={layout} />
       <Timeline
         t={time}
         duration={duration || S}
@@ -1651,6 +1594,7 @@ function Studio() {
         split={split}
         fail={fail}
       />
+      <StatusBar device={p.device} layout={layout} open={open} tab={tab} />
       {modal && (
         <div
           className="veil"

@@ -140,6 +140,10 @@ fn project(s: State<Studio>, action: String, data: V) -> R<V> {
     let mut db = s.db.lock().map_err(err)?;
     let key = data["id"].as_str().unwrap_or("");
     match action.as_str() {
+        "studio_status" => {
+            let renders = db.query_row("SELECT count(*) FROM jobs WHERE kind='render' AND state IN ('queued','running','cancelling')", [], |r| r.get::<_,u64>(0)).map_err(err)?;
+            Ok(json!({"free":updates::available(&s.root).ok(),"renders":renders}))
+        }
         "cache_info" => db.query_row("SELECT count(*),COALESCE(sum(length(CAST(value AS BLOB))),0) FROM cache WHERE key!='policy-v1'",[],|r| Ok(json!({"count":r.get::<_,u64>(0)?,"bytes":r.get::<_,u64>(1)?}))).map_err(err),
         "clear_results" => {
             if rfd::MessageDialog::new().set_title("Clear cached AI results?").set_description("Removes cached responses including paid results. Saved project captions, models, media and budget settings are retained. Repeating cloud actions may incur charges.").set_buttons(rfd::MessageButtons::YesNo).show()!=rfd::MessageDialogResult::Yes{return Err("Cancelled".into())}

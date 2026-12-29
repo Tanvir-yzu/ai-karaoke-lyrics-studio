@@ -1103,4 +1103,172 @@ nav button.social-link {
   opacity: 0.35;
 }
 
-.updateCard {background:linear-gradient(125deg,#162845,#231b3e 65%,#113438);border:1px solid #48628b;border-radius:14px;padding:16px;overflow-wrap:anywhere;box-shadow:0 12px 40px #08081544}.updateCard summary{cursor:pointer;color:#82e2ef}.updateCard progress{width:100%;accent-color:#74e3cd}
+.updateCard {
+  background: linear-gradient(125deg, #162845, #231b3e 65%, #113438);
+  border: 1px solid #48628b;
+  border-radius: 14px;
+  padding: 16px;
+  overflow-wrap: anywhere;
+  box-shadow: 0 12px 40px #08081544;
+}
+.updateCard summary {
+  cursor: pointer;
+  color: #82e2ef;
+}
+.updateCard progress {
+  width: 100%;
+  accent-color: #74e3cd;
+}
+
+:root {
+  --bg: #0b1018;
+  --panel: #141d2b;
+  --raised: #1b2840;
+  --accent: #a78bfa;
+  --cyan: #22d3ee;
+  --success: #34d399;
+  --warning: #fbbf24;
+  --error: #fb7185;
+  --ink: #f1f5f9;
+  --muted: #94a3b8;
+  --stroke: #29384f;
+  background: var(--bg);
+  color: var(--ink);
+}
+main {
+  grid-template-rows: 3.65rem minmax(0, 1fr) 8px max(153px, var(--time)) 2.3rem;
+  gap: 0;
+}
+.workspace {
+  gap: 0;
+  padding-top: 7px;
+}
+.workspace .left {
+  width: var(--lib);
+  resize: none;
+}
+.workspace .inspector {
+  width: var(--inspect);
+}
+.workspace nav.panel {
+  width: 16rem;
+  margin-right: 7px;
+}
+.workspace nav.compact {
+  min-width: 3.7rem;
+  width: 3.7rem;
+}
+.workspace nav button {
+  padding: 0.54rem 0.66rem;
+  border: none;
+  margin: 0;
+  border-radius: 6px;
+}
+nav button.on,
+nav button:hover {
+  background: var(--raised);
+  box-shadow: inset 3px 0 var(--accent);
+}
+nav button.on svg,
+footer strong {
+  color: var(--cyan);
+}
+footer {
+  padding: 4px 10px 0;
+  color: var(--muted);
+}
+footer.row {
+  gap: 1.6rem;
+}
+footer select {
+  width: auto;
+  padding: 1px 6px;
+}
+header,
+.tools,
+.outlineBtn {
+  background: var(--panel);
+}
+.preview {
+  background: var(--bg);
+}
+.splitter {
+  flex: none;
+  cursor: col-resize;
+  width: 8px;
+  touch-action: none;
+}
+.timeline-handle {
+  width: 100%;
+  cursor: row-resize;
+}
+.splitter:hover {
+  background: var(--accent);
+}
+:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: -2px;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #e6edf7;
+  --panel: #fff;
+  --raised: #e1ebfd;
+  --accent: #6632bc;
+  --ink: #142139;
+  --stroke: #b2bfd3;
+  --muted: #425470;
+  --cyan: #006479;
+  --warning: #914400;
+  --error: #ac1939;
+}
+[data-theme="light"]
+  :is(
+    small,
+    p,
+    nav svg.lucide,
+    .saved,
+    .link,
+    button:not(.primary),
+    label,
+    h3,
+    h4
+  ) {
+  color: var(--ink);
+}
+[data-theme="light"]
+  :is(
+    input:not([type="range"], [type="color"]),
+    textarea,
+    select,
+    .card,
+    .tabs,
+    .lines,
+    .lines > div,
+    .drop,
+    .controls,
+    .stack details,
+    .stack summary,
+    .media button,
+    .empty,
+    .tools,
+    .inspectorBody,
+    .outlineBtn,
+    .row.card
+  ) {
+  background: var(--panel);
+  color: var(--ink);
+}
+[data-theme="light"] :is(button.on, button:not(.primary):hover) {
+  background: var(--raised);
+  color: var(--cyan) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::after,
+  *::before {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}

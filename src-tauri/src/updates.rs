@@ -54,7 +54,7 @@ fn ensure_idle(db: &Connection) -> R<()> {
     }
     Ok(())
 }
-fn available(path: &Path) -> R<u64> {
+pub(crate) fn available(path: &Path) -> R<u64> {
     use windows::{core::HSTRING, Win32::Storage::FileSystem::GetDiskFreeSpaceExW};
     let mut free = 0;
     // SAFETY: path and writable counter live for the entire call.
