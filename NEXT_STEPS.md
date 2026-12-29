@@ -1,3 +1,10 @@
+## Creator Studio 0.8.0 qualification
+
+1. Test the full unsigned installer in a disposable Windows VM. Back up the v4 database first. Verify upgrade, optional dependencies, restart, project recovery and uninstall as described in [the report](TEST_REPORT.md).
+2. Repeat the layout and input checks with Windows scaling, a screen reader, mixed right-to-left text and long projects. Profile scrolling and memory before raising clip limits.
+3. Expand the timing corpus with independently annotated, authorized singing. Measure drift on long renders. Exercise interrupted downloads, low memory and interrupted batches.
+4. Keep publishing tests local until authorized accounts, media and transfer approval are available. Track the [remaining coverage](IMPLEMENTATION_STATUS.md).
+
 ## Release qualification
 
 1. Back up the encrypted updater key on disconnected media and escrow its password separately. Test a restore. Review main protections and protected tag administrators.

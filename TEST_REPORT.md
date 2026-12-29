@@ -1,3 +1,69 @@
+## Creator Studio 0.8.0 · 2026-12-30
+
+Tested locally on Windows from feature/creator-studio-08. See [selected test output](verification/0.8.0/checks.txt), [benchmark data](verification/0.8.0/benchmark.json), [workspace](samples/studio.png) and [review workspace](samples/doctor.png).
+
+| Suite | Baseline 8fc4418 | Candidate |
+|---|---:|---:|
+| Vitest | 50 | 58 |
+| pytest | 79 | 81 |
+| Rust | 30 | 32 |
+
+All reported tests passed. Four opt-in Rust integrations were excluded for private project access, paid translation, authenticated discovery and live external media. No private song tests or live publication were run. ESLint, TypeScript, Vite, 230 local font checks, Ruff, rustfmt and Clippy with warnings denied passed. Vite reports a large JavaScript chunk.
+
+### Windows x64 installer
+
+Built application source ad2389d with the staged runtime and the development configuration. The local delivery folder is `release-artifacts/Creator-Studio-0.8.0`. The copy is 374,081,845 bytes. Authenticode returned `NotSigned`. The NSIS CRC, resource manifest, engine source comparison, embedded Python and browser diagnostics passed. The SHA-256 of the copy matched the original.
+
+```text
+6f7368199fd949e4be72f2e0bf47d85f7315a35b577a3e91709f729a72b4796f  KaraFlow AI_0.8.0_x64-setup.exe
+```
+
+### Workflows
+
+- Playwright ran the Vite production build with a local IPC fixture. The screenshots show the native speech test's measured annotations and waveform, the original skyline and manually supplied translations. The fixture does not provide disk or render counters. Checked Ctrl+K, persisted layout, Bengali navigation, light mode, batch replacement, undo, beat marking, zoom and export preflight. Chrome used 1280 × 720 at device scale 1.25, a 4K width check and a 1440 × 920 capture. A width assertion guards against the waveform inheriting icon dimensions. See the [light theme at 125%](samples/light-studio.png). Separate tests covered calendar navigation, local thumbnail input, hashtags, updater states and temporary Chrome and Edge profile isolation.
+- The debug Windows WebView2 harness used an in-memory SQLite database, verified Mandarin weights and real local media. Import, transcription, reuse across changed decoding parameters, alignment, archive round trip, mix measurement, playback, clip edits, undo, redo, persistence, cancelled job settings, cleanup preview and export preflight passed. The first run required downloading missing Mandarin weights. The repository's pinned model checksum passed. A preflight unit mismatch caught during expanded testing was fixed before rebuilding. The browser now also verifies that a genuinely short mix blocks rendering.
+- On 9.908 s of speech, mix peak was −5.2 dBFS. libx264, h264_nvenc and h264_qsv took 7.8, 8.1 and 8.2 s in one final run. FFprobe found 297 H.264 frames each at 1080 × 1920, 30 fps, with AAC. The two-size test rendered 36 frames at 720 × 720 and 1280 × 720, each with 1.200 s video and 1.184 s audio. The separate synthetic transition test matched 60 of 60 preview and encoded masks. Chrome reported zero dropped frames on the short playback and three seek checks. Long-form drift remains untested.
+- The automatic v1 to v5 migration test preserved fixture records and SQLite integrity. Rust covered interrupted jobs, cancellation and live or revision references. The Windows signing suite passed 23 disposable checks. Two compact builds of this source with test versions 0.7.1 and 0.8.0 and a disposable identity exercised loopback HTTPS discovery, modified download rejection, retry, NSIS upgrade, restart and data preservation. This did not install the full candidate into a real user profile.
+- The staged core interpreter passed model verification and CPU transcription. It lacks optional NLTK, WhisperX and Demucs. The initial staged alignment test stopped at missing NLTK. With this checkout's development packages exposed in an isolated optional directory, the packaged interpreter aligned 23 characters and a four-character region and transcribed on CUDA. A separate temporary profile produced both Demucs stems. A clean-host installation of optional packages remains unverified.
+
+### Speech measurements
+
+Base CPU INT8 and CUDA FP16 each produced 0 edits on a 23-character Mandarin SAPI reference after punctuation removal. A separate English Zira recording produced two word edits on twelve words, WER 16.7%. Four isolated Huihui utterances were trimmed at amplitude 327 and concatenated with known silence. The generated reference uses those placement boundaries independently of WhisperX. Four acoustic characters matched, zero unmatched. Eight absolute start and end errors gave MAE 143.9 ms, median 112.9 ms and nearest-rank p95 302.8 ms. These synthetic references cannot establish singing accuracy. No independent human annotation study was performed.
+
+| Base model | Initial model setup | First inference | Reuse lookup | Second inference |
+|---|---:|---:|---:|---:|
+| CPU INT8 | 0.579 s | 0.859 s | 0.0005 s | 0.761 s |
+| RTX 4050 Laptop FP16 | 0.894 s | 0.768 s | 0.0004 s | 0.183 s |
+
+Single observations from tests/benchmark08.py. Setup includes locating the model. Inference includes decoding and constructing lines. Process startup is excluded. A separate two-worker CUDA batch-size-two check completed on the same fixture. The recorded VRAM snapshots do not measure peak usage.
+
+### Reproduction
+
+Use BUILD_GUIDE.md to provision the speech and skyline fixtures, cached models and optional dependencies. Run tests/season-fixture.ps1 for the timing and English samples. Run the benchmark once per flag with the development interpreter. Execute the native harness before the browser capture to supply measured local fixture data.
+
+```powershell
+npm.cmd test
+npm.cmd run lint
+npm.cmd run build
+venv/Scripts/python.exe -X utf8 -m pytest ai-engine tests
+cargo test --locked --manifest-path src-tauri/Cargo.toml
+cargo build --locked --manifest-path src-tauri/Cargo.toml
+node tests/studio-native.mjs
+node tests/studio.mjs
+node tests/sync.mjs
+node tests/publisher-ui.mjs
+node tests/update-ui.mjs
+node tests/playback.mjs
+node tests/playback-seek.mjs samples/Mandarin-practice.mp4
+venv/Scripts/python.exe -X utf8 tests/benchmark08.py
+venv/Scripts/python.exe -X utf8 tests/benchmark08.py --cuda
+venv/Scripts/python.exe -X utf8 tests/benchmark08.py --english
+```
+
+Set VITE_TEST_ENCODER to libx264,h264_nvenc,h264_qsv only on a host with those encoders. The default is libx264. The upgrade lab uses a disposable profile and requires OpenSSL. Production signing, a clean VM, live providers and social APIs remain outside these results.
+
+---
+
 ## Updater-enabled 0.7.0 candidate · 2026-12-29
 
 - [Hosted Windows CI](https://github.com/Tanvir-yzu/ai-karaoke-lyrics-studio/actions/runs/52435043184) passed on 953cde4, including the official Tauri action, NSIS and installer inspection. The initial importer failure on a clean runner was fixed by provisioning the debug Python environment. [Main CI](https://github.com/Tanvir-yzu/ai-karaoke-lyrics-studio/actions/runs/52437431392) also passed. The later release script and fixture changes are on the CI branch.

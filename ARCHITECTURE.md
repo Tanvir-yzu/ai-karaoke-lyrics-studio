@@ -1,5 +1,7 @@
 # Architecture
 
+See [Creator Studio 0.8](CREATOR_ARCHITECTURE.md) for subsequent changes to the clock, worker lifetime and storage. The following sections describe the earlier baseline.
+
 Tauri 2 runs a WebView2 client and a Rust process. The React application uses strict TypeScript, Zustand snapshots, Tailwind, a local shadcn-style Button and Lucide. The small modules combine related features instead of creating a directory per inspector control.
 
 - src/model.ts defines v1 projects. The root holds composition settings, media references, original transcript and editable lines. Each line contains text, source text, IDs, translations, words, graphemes and locks.

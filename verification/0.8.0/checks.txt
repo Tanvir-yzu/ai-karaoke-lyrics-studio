@@ -1,0 +1,168 @@
+Baseline 8fc4418
+Test Files  11 passed (11)
+Tests  50 passed (50)
+============================= 79 passed in 5.07s ==============================
+test result: ok. 30 passed; 0 failed; 4 ignored; 0 measured; 0 filtered out; finished in 0.51s
+Verified local font references: 230
+
+npm test
+ Test Files  14 passed (14)
+      Tests  58 passed (58)
+   Start at  01:37:15
+   Duration  690ms (transform 1.60s, setup 0ms, import 3.47s, tests 174ms, environment 1ms)
+
+pytest ai-engine tests
+plugins: anyio-4.16.0
+collected 81 items
+
+ai-engine\tests\test_worker.py ...............                           [ 18%]
+tests\test_migration.py .                                                [ 19%]
+tests\test_publisher.py .................                                [ 40%]
+tests\test_release.py ..........                                         [ 53%]
+tests\test_social.py ......................................              [100%]
+
+============================= 81 passed in 3.79s ==============================
+
+cargo test --locked
+running 36 tests
+test archive::tests::local_translations ... ignored, Needs the user's private local projects
+test cloud::tests::authorized_pair ... ignored, Paid. Requires explicit permission for two DeepSeek test calls
+test cloud::tests::discovery ... ignored, Only with model-list authorization
+test billing::tests::estimates ... ok
+test cloud::tests::invalid_rows ... ok
+test mix::tests::clip_clock ... ok
+test cloud::post_tests::strict_posts ... ok
+test media::peak_is_measured ... ok
+test master::tests::bounds ... ok
+test network::tests::addresses ... ok
+test cloud::tests::translation_modes ... ok
+test network::tests::retries ... ok
+test cloud::tests::endpoints ... ok
+test cloud::tests::network_policy ... ok
+test security::tests::release_origin_and_version ... ok
+test social::tests::live_cc0 ... ignored, Downloads the CC0 MDN flower example over HTTPS
+test social::tests::history_and_safe_names ... ok
+test security::tests::runtime_manifest_rejects_changes ... ok
+test updates::tests::lock_excludes_new_writes_and_duplicate_updates ... ok
+test cloud::tests::isolated_credentials ... ok
+test jobs::tests::failed_parent_does_not_stall_queue ... ok
+test jobs::tests::serial ... ok
+test publish_queue::tests::survives_restart ... ok
+test tests::migration ... ok
+test publish_queue::tests::browser_exit_keeps_manual_review_and_ignores_stale_pid ... ok
+test publish_queue::tests::schedule_edit_revokes_transfer_and_interruption_blocks_requeue ... ok
+test updates::tests::running_jobs_defer_install ... ok
+test updates::tests::startup_requires_exact_version_and_preserves_projects ... ok
+test archive::tests::portable ... ok
+test recovery::preserve_live_and_revisions ... ok
+test publish_queue::tests::schedules_deduplicate_remote_identity_and_recover_on_disk ... ok
+test publish_queue::tests::approved_work_survives_restart_and_stops_at_review ... ok
+test social::tests::reject_wrong_platform_and_cancel ... ok
+test master::tests::effects_keep_the_audio_clock ... ok
+test security::tests::windows_reports_unsigned_test_binary ... ok
+test media::audio_tests::export_formats ... ok
+
+test result: ok. 32 passed; 0 failed; 4 ignored; 0 measured; 0 filtered out; finished in 0.46s
+
+Ruff and Clippy
+All checks passed!
+    Finished `dev` profile [unoptimized] target(s) in 1.64s
+
+Frontend and Chrome
+Verified local font references: 230
+Studio workflow passed
+60/60 frames matched. Hanzi and Pinyin transitions at 6, 15, 21 and 51.
+Publisher layout, hashtags and tabs passed in local Chrome
+PASS simulated notification, failure, retry, deferred install and cancellation
+Chrome isolated storage, restart and Unicode passed
+Edge isolated storage, restart and Unicode passed
+{ duration: 9.908005, frames: 301, dropped: 0 }
+[
+  { at: 0.1, frames: 134, dropped: 0 },
+  { at: 4.9540025, frames: 134, dropped: 0 },
+  { at: 4.908004999999999, frames: 133, dropped: 0 }
+]
+
+Native WebView2 and FFprobe
+PASS Export preflight passed
+Timeline and timing pass
+Peak -5.2 dBFS
+libx264 7.8 s Karaoke-9fea61d6-2a32-4f6d-a7d6-83ed7353c61f.mp4
+h264_nvenc 8.1 s Karaoke-0a4ba6b2-ce4b-46f0-8d89-b11d5b8afeb7.mp4
+h264_qsv 8.2 s Karaoke-e9e529cf-6ba7-4899-a2d5-25222ce08f73.mp4
+720×720 Karaoke-2847d793-429c-4d06-88c4-ec61ab319d89.mp4
+1280×720 Karaoke-24159e42-f6b1-4f64-8fd1-0187c54d2a04.mp4
+Karaoke-9fea61d6-2a32-4f6d-a7d6-83ed7353c61f.mp4
+h264,1080,1920,30/1,9.900000,297,
+aac,0/0,9.908005,428
+Karaoke-0a4ba6b2-ce4b-46f0-8d89-b11d5b8afeb7.mp4
+h264,1080,1920,30/1,9.900000,297,
+aac,0/0,9.908005,428
+Karaoke-e9e529cf-6ba7-4899-a2d5-25222ce08f73.mp4
+h264,1080,1920,30/1,9.900000,297,
+aac,0/0,9.908005,428
+Karaoke-2847d793-429c-4d06-88c4-ec61ab319d89.mp4
+h264,720,720,30/1,1.200000,36,
+aac,0/0,1.183991,52
+Karaoke-24159e42-f6b1-4f64-8fd1-0187c54d2a04.mp4
+h264,1280,720,30/1,1.200000,36,
+aac,0/0,1.183991,52
+
+Base runtime before optional packages
+status 4.23
+{'faster_whisper': True, 'whisperx': False, 'demucs': False}
+verify_model 5.59
+transcribe 2.52
+align 0.31
+RuntimeError: {'kind': 'ModuleNotFoundError', 'message': "No module named 'nltk'"}
+
+Packaged interpreter with development optional packages
+status 3.41
+{'faster_whisper': True, 'whisperx': True, 'demucs': True}
+verify_model 2.62
+transcribe 1.64
+align 9.83
+Aligned 23
+transcribe 3.22
+align 7.12
+Region aligned 4
+transcribe cpu 1.62 s 305.6 peak MiB
+align cpu 7.7 s 1901.7 peak MiB
+transcribe cuda 1.91 s 853.5 peak MiB
+separate cpu 5.93 s 1777.3 peak MiB
+
+CUDA batch 2 with 2 workers, device snapshots before and after
+[{'name': 'NVIDIA GeForce RTX 4050 Laptop GPU', 'used': 0, 'total': 6141}]
+1 lines {'reused': False, 'loadSeconds': 0.8632551999762654, 'inferenceSeconds': 0.9502866999828257}
+[{'name': 'NVIDIA GeForce RTX 4050 Laptop GPU', 'used': 99, 'total': 6141}]
+
+Temporary certificate checks and disposable localhost upgrade
+PASS missing publisher
+PASS missing certificate
+PASS unavailable certificate
+PASS invalid signing endpoint
+PASS pipeline stops before build
+PASS Windows-trusted SDK timestamp
+PASS unsigned detection
+PASS unsigned production rejection
+PASS self-signed production rejection
+PASS pinned test signature
+PASS no timestamp on test build
+PASS untrusted untimestamped production rejection
+PASS wrong certificate
+PASS no signature replacement
+PASS SHA-256 output
+PASS changed executable
+PASS modified release blocked
+PASS disposable update key
+PASS Tauri detached signature
+PASS build update verifier
+PASS update signature
+PASS wrong signed version
+PASS modified update
+PASS HTTPS discovery, tamper rejection, retry, NSIS upgrade, restart, SQLite history and data preservation
+
+Final Windows installer check
+3.12.10 1.66.1 {'Chrome': True, 'Edge': True}
+KaraFlow AI_0.8.0_x64-setup.exe 374081845 6f7368199fd949e4be72f2e0bf47d85f7315a35b577a3e91709f729a72b4796f
+Authenticode NotSigned

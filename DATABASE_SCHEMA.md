@@ -1,3 +1,9 @@
+## Schema 5 · Creator Studio
+
+Migration 005 adds nullable jobs.preset for render settings and mix_cache for generated WAV ownership and size. Existing jobs continue to use the current-settings retry path when preset is null. Presets never authorize transfers. SQLite stores composition version 1 with additive fields. Older binaries reject user_version 5. Close the application and back up the database and media together before upgrading.
+
+---
+
 ## Schema 4 • publishing
 
 Migration 004 adds publish_accounts, publish_media, publish_jobs and publish_events, plus due and digest indexes. Account IDs are separate from secret storage. The actor column preserves the API identity for duplicate checks after disconnection. Removing a local job also removes its event trail. Prior project tables remain unchanged.

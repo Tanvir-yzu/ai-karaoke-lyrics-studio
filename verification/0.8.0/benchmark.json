@@ -1,0 +1,83 @@
+[
+  {
+    "device": "cpu",
+    "reused": false,
+    "loadSeconds": 0.5789345999946818,
+    "inferenceSeconds": 0.8585596999619156,
+    "characters": 23,
+    "edits": 0,
+    "cer": 0.0
+  },
+  {
+    "device": "cpu",
+    "reused": true,
+    "loadSeconds": 0.0005072999629192054,
+    "inferenceSeconds": 0.7609366000397131,
+    "characters": 23,
+    "edits": 0,
+    "cer": 0.0
+  },
+  {
+    "reference": [
+      [
+        0.24997732426303854,
+        0.5231746031746032
+      ],
+      [
+        0.7731519274376417,
+        1.0624489795918368
+      ],
+      [
+        1.3124263038548754,
+        1.5963718820861679
+      ],
+      [
+        1.8463492063492064,
+        2.046984126984127
+      ]
+    ],
+    "matched": 4,
+    "unmatched": 0,
+    "mae_ms": 143.8854875283446,
+    "median_ms": 112.91609977324265,
+    "p95_ms": 302.82539682539687
+  },
+  {
+    "device": "cuda",
+    "reused": false,
+    "loadSeconds": 0.8940724999993108,
+    "inferenceSeconds": 0.7675317000248469,
+    "characters": 23,
+    "edits": 0,
+    "cer": 0.0
+  },
+  {
+    "device": "cuda",
+    "reused": true,
+    "loadSeconds": 0.0004399000317789614,
+    "inferenceSeconds": 0.18336899997666478,
+    "characters": 23,
+    "edits": 0,
+    "cer": 0.0
+  },
+  {
+    "words": 12,
+    "word_edits": 2,
+    "wer": 0.16666666666666666,
+    "hypothesis": [
+      "the",
+      "blue",
+      "train",
+      "cross",
+      "is",
+      "a",
+      "quiet",
+      "valley",
+      "before",
+      "the",
+      "morning",
+      "fog",
+      "lifts"
+    ]
+  }
+]

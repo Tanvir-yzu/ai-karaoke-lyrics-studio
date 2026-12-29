@@ -2,9 +2,13 @@
 
 <img src="public/karaflow.png" width="420" alt="KaraFlow">
 
-Version 0.7.0 development build. A Windows 11 desktop editor for synchronized multilingual videos. This is a development build. See [verification](TEST_REPORT.md) and [remaining work](IMPLEMENTATION_STATUS.md) before using it for production.
+Version 0.8.0 · Creator Studio development candidate. A Windows 11 desktop editor for synchronized multilingual videos. This is a development build. See [verification](TEST_REPORT.md) and [remaining work](IMPLEMENTATION_STATUS.md) before using it for production.
 
-![Frame from the speech demo](samples/frame.png)
+![Creator Studio running the original speech exercise](samples/studio.png)
+
+Press **Ctrl+K** to open **AI Sync Doctor**. Inspect measured scores, compare translations, audition cues and review each proposed change. Use **Export Video** for mix analysis, encoder probes and multiple output sizes. **Social Media Publisher → Calendar** organizes local drafts and scheduled work.
+
+Read the [Creator Studio guide](CREATOR_STUDIO.md), [architecture notes](CREATOR_ARCHITECTURE.md) and [verification report](TEST_REPORT.md). Back up your project database before testing. Opening this build migrates SQLite to version 5. Older builds refuse that schema.
 
 [Watch the 1080 × 1920 speech demo](samples/Mandarin-practice.mp4). The audio is an original spoken Mandarin exercise synthesized locally with Windows Huihui. The snowy skyline is drawn in scripts/night.mjs. The two caption languages were entered manually in the native integration test. This example measures the editing and rendering path. It does not establish singing accuracy or cloud translation quality.
 

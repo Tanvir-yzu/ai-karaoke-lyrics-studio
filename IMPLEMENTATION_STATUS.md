@@ -1,3 +1,21 @@
+## Creator Studio 0.8.0 · Windows development candidate
+
+The feature branch extends 0.7.1 at 8fc4418. The [test report](TEST_REPORT.md) describes the actual runs. The earlier tables below are historical.
+
+| Area | Implemented | Limits and open verification |
+|---|---|---|
+| Workspace | Resizable panes, collapsible rail, saved layout and theme, reduced motion, command palette, localized navigation, save, device, render and disk indicators | Navigation only in Chinese and Bengali. Some older controls retain fixed colors. The browser checks do not certify every contrast, keyboard or Windows DPI combination. |
+| Sync Doctor | Measured score minima, heuristic flags, waveform seeking, looping, selected cue sets, WhisperX and Pinyin previews, explicit review, undo and local audit | Regions are sets of complete lines. Timing repairs cover overlaps and broken glyph spans with valid cue bounds. Missing or ambiguous bounds require manual editing. No singing benchmark. |
+| Lyrics | Original and editable text comparison, translation cells and batch replacements, per-target typography and bidirectional text handling | Main script and Pinyin share the project style. RTL source rows use line-level color for shaping. Mixed bidi, all fonts and languages need visual review. |
+| Timeline | Zoom-centered scrolling, visible lyric filtering, bounded filmstrip, lane transfers, selection and duplication, ripple groups, beats and master trim | The master cannot exceed the source. Timeline lanes are capped at 128 clips. Large cue lists still incur filtering and layout costs. Full lane virtualization and long-session profiling remain open. |
+| Output | Mix sample peak, media, font and timing checks, guide warnings, estimated size, output drive check, preview and sequential MP4 batches | One destination prompt per output. Safe zones, wrapping and font coverage are estimates. Peak is measured before AAC. A failed batch stops at that size. Pending sizes must be reselected. AMF and HEVC output were not qualified. |
+| Planner | Local calendar, account ID filtering, local JPEG design, existing templates, queue approvals, verification and reports | Attach exported JPEG manually. No authorized live accounts, paid transfers or post verification were used. |
+| Resources | Memory snapshots, bounded single-model reuse, CTranslate2 worker limit, opt-in CUDA batching, existing CPU fallback and model checks | AI jobs remain serialized. No general inference pool, stress-tested OOM guarantee or full download interruption matrix. |
+| Recovery | Atomic SQLite saves and revisions, v5 migration, render settings retry, cached waveform and generated mix cleanup | Import retry reselects original files. Reusable completed artifacts are skipped. No mid-inference or mid-encode resumption. Cleanup deliberately excludes original media and untracked older caches. |
+| Distribution | Local candidate and disposable update lab | Clean VM, real historical installation, production signing, online delivery and redistribution review remain outstanding. |
+
+---
+
 ## Application updates · 0.7.0
 
 The first locally Tauri-signed candidate uses the existing application identity. Settings supports channel checks, notifications, verified caching, active-job deferral, explicit install confirmation and SQLite restart reconciliation. Windows CI has passed on GitHub. The protected release workflow and GitHub-delivered update remain unverified. No release tag or installer publication was performed here. See [test scope](TEST_REPORT.md) and [recovery](AUTO_UPDATE.md).
