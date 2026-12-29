@@ -2,7 +2,7 @@ import { masterFor } from "./effects";
 import { mix, type MediaMap } from "./Layers";
 import { stage } from "./jobs";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
-import { type Project, type Asset, S } from "./model";
+import { masterDuration,type Project, type Asset, S } from "./model";
 import { frameTime, paint } from "./paint";
 export const project = <T = void>(action: string, data: unknown = {}) =>
   invoke<T>("project", { action, data });
@@ -138,7 +138,7 @@ export async function render(
   }
   progress("Loading caption fonts…");
   await loadFonts(p);
-  const count = Math.ceil((sound.duration * p.fps) / S);
+  const count = Math.ceil((masterDuration(p) * p.fps) / S);
   if (
     !(await invoke<boolean>("begin", {
       config: {

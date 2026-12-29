@@ -1,6 +1,6 @@
 import { Layers } from "./Layers";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { useRef, useState } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import {
   ZoomIn,
   ZoomOut,
@@ -16,8 +16,17 @@ import {
   Trash2,
   Scissors,
 } from "lucide-react";
-import { useStudio, clock, retime, sorted, S, type Line } from "./model";
-export function Wave({ peaks }: { peaks: number[] }) {
+import { Filmstrip } from "./Filmstrip";
+import {
+  validateEnd,
+  useStudio,
+  clock,
+  retime,
+  sorted,
+  S,
+  type Line,
+} from "./model";
+export const Wave = memo(function Wave({ peaks }: { peaks: number[] }) {
   const max = peaks.reduce((x, y) => Math.max(x, y), 1);
   return (
     <svg
@@ -43,7 +52,7 @@ export function Wave({ peaks }: { peaks: number[] }) {
       />
     </svg>
   );
-}
+});
 export function Timeline({
   t,
   duration,
@@ -70,6 +79,15 @@ export function Timeline({
     tracks = useRef<HTMLDivElement>(null);
   const a = p.assets.find((x) => x.id === p.audio),
     v = p.assets.find((x) => x.id === p.visual);
+  useLayoutEffect(() => {
+    const el = tracks.current?.parentElement;
+    if (!el) return;
+    el.scrollLeft = (t / duration) * el.scrollWidth - el.clientWidth / 2;
+    V([
+      el.scrollLeft / el.scrollWidth,
+      (el.scrollLeft + el.clientWidth) / el.scrollWidth,
+    ]);
+  }, [zoom, layers]);
   const pct = (n: number) => (n / duration) * 100 + "%";
   const step =
     Math.max(0.1, 10 ** Math.floor(Math.log10(duration / S / zoom / 6))) * S;
@@ -139,6 +157,39 @@ export function Timeline({
         <button onClick={() => L(!layers)}>
           {layers ? "Main timeline" : "Layers · " + p.layers.length}
         </button>
+        {a && (
+          <>
+            <button
+              title="Set master duration in microseconds"
+              onClick={() => {
+                const value = prompt(
+                  "Master end in µs · source " + a.duration,
+                  String(duration),
+                );
+                if (value !== null)
+                  try {
+                    edit({ masterEnd: validateEnd(p, Number(value)) });
+                  } catch (e) {
+                    fail(e);
+                  }
+              }}
+            >
+              {t} / {duration} µs
+            </button>
+            <button
+              title="Toggle beat at playhead"
+              onClick={() =>
+                edit({
+                  beats: p.beats.includes(t)
+                    ? p.beats.filter((b) => b !== t)
+                    : [...p.beats, t],
+                })
+              }
+            >
+              Beat · {p.beats.length}
+            </button>
+          </>
+        )}
         <span className="grow" />
         <button title="Zoom out" onClick={() => Z(Math.max(1, zoom / 2))}>
           <ZoomOut />
@@ -213,6 +264,11 @@ export function Timeline({
               }}
             >
               <div className="ruler">
+                {p.beats.map((n) => (
+                  <span key={n} style={{ left: pct(n), color: "var(--cyan)" }}>
+                    ◆
+                  </span>
+                ))}
                 {Array.from(
                   { length: Math.ceil(duration / interval) },
                   (_, i) => (
@@ -232,7 +288,15 @@ export function Timeline({
                       backgroundImage: 'url("' + convertFileSrc(v.thumb) + '")',
                     }}
                   >
-                    {v.name}
+                    {v.kind === "video" && (
+                      <Filmstrip
+                        source={convertFileSrc(v.src)}
+                        duration={duration}
+                        zoom={zoom}
+                        start={view[0]}
+                      />
+                    )}
+                    <strong style={{ position: "relative" }}>{v.name}</strong>
                   </div>
                 )}
               </div>
@@ -264,7 +328,7 @@ export function Timeline({
               </div>
               <div>
                 {a && (
-                  <div className="wave">
+                  <div className="wave" style={{ width: pct(a.duration) }}>
                     <Wave peaks={a.peaks} />
                   </div>
                 )}

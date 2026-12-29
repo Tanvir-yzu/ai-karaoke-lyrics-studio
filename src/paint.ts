@@ -1,6 +1,6 @@
 import { backdrop } from "./templates";
 import { layoutFor, subtitleFor } from "./captions";
-import { active, type Project, type Line, S } from "./model";
+import { masterDuration,active, type Project, type Line, S } from "./model";
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 export function position(rows: Line[], t: number, ms: number) {
   const i = rows.findLastIndex((l) => l.start <= t);
@@ -41,7 +41,7 @@ export function paint(
     h = p.height,
     u = Math.min(w, h) / 1080,
     m = s.margin * u,
-    duration = p.assets.find((a) => a.id === p.audio)?.duration || 1;
+    duration = masterDuration(p) || 1;
   ctx.save();
   ctx.scale(canvas.width / w, canvas.height / h);
   backdrop(ctx, s, w, h);

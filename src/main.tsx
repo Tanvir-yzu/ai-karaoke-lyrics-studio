@@ -58,6 +58,7 @@ import { Publisher, routes, useReminders } from "./Publisher";
 
 import { Button as B } from "./components/ui/button";
 import {
+  masterDuration,
   clock,
   fresh,
   sorted,
@@ -130,7 +131,7 @@ function Studio() {
   const song = p.assets.find((x) => x.id === p.audio),
     visual = p.assets.find((x) => x.id === p.visual),
     duration =
-      song?.duration || (visual?.kind === "video" ? visual.duration : 0),
+      masterDuration(p) || (visual?.kind === "video" ? visual.duration : 0),
     selected = p.lines.find((l) => l.id === id),
     live = p.lines.find((l) => active(l, time));
   const close = () => Open(""),
@@ -222,6 +223,7 @@ function Studio() {
     const a = audio.current;
     if (!a || !duration) return;
     if (a.paused) {
+      if (a.currentTime * S >= duration) seek(0);
       a.playbackRate = speed;
       a.play().catch(fail);
     } else a.pause();
@@ -349,7 +351,17 @@ function Studio() {
     const a = audio.current!,
       v = video.current;
     function draw() {
-      const t = Math.round(a.currentTime * S);
+      let t = Math.round(a.currentTime * S);
+      if (
+        p.masterEnd &&
+        duration &&
+        t >= duration &&
+        !(loop && selected && !a.paused)
+      ) {
+        a.pause();
+        if (t !== duration) a.currentTime = duration / S;
+        t = duration;
+      }
       if (loop && selected && !a.paused && t >= selected.end) {
         a.currentTime = selected.start / S;
       }
@@ -581,7 +593,7 @@ function Studio() {
     pinyin: boolean,
   ) {
     const song = p.assets.find((a) => a.id === p.audio),
-      duration = song?.duration || 0;
+      duration = masterDuration(p);
     if (["txt", "lrc", "srt", "ass", "json"].includes(op)) {
       await invoke("write_lyrics", { ext: op, content: serialize(p, op) });
       return;

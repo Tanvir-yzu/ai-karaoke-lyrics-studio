@@ -127,6 +127,8 @@ export const fresh = () => ({
   assets: [] as Asset[],
   layers: [] as Layer[],
   audio: "",
+  masterEnd: 0,
+  beats: [] as number[],
   visual: "",
   lines: [] as Line[],
   transcript: [] as Line[],
@@ -159,6 +161,23 @@ export const fresh = () => ({
   locked: false,
 });
 export type Project = ReturnType<typeof fresh>;
+export function masterDuration(p: Project) {
+  const source = p.assets.find((a) => a.id === p.audio)?.duration || 0;
+  return p.masterEnd > 0 && p.masterEnd <= source ? p.masterEnd : source;
+}
+export function validateEnd(p: Project, end: number) {
+  const source = p.assets.find((a) => a.id === p.audio)?.duration || 0;
+  if (
+    !Number.isSafeInteger(end) ||
+    end < 100000 ||
+    end > source ||
+    [...p.lines, ...p.layers].some((l) => l.end > end)
+  )
+    throw Error(
+      "End must be at least 100 ms, include every cue and clip and fit the audio.",
+    );
+  return end === source ? 0 : end;
+}
 type Store = {
   p: Project;
   past: Project[];
@@ -174,7 +193,13 @@ export const useStudio = create<Store>((set) => ({
   future: [],
   edit: (change) =>
     set(({ p, past }) => ({
-      p: { ...p, ...change },
+      p: {
+        ...p,
+        ...(change.audio !== undefined && change.audio !== p.audio
+          ? { masterEnd: 0, beats: [] }
+          : {}),
+        ...change,
+      },
       past: [...past.slice(-49), p],
       future: [],
     })),

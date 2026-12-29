@@ -25,8 +25,14 @@ export function snapTo(
   clips: Layer[],
   time: number,
   tolerance: number,
+  beats: number[] = [],
 ) {
-  const candidates = [0, time, ...clips.flatMap((l) => [l.start, l.end])];
+  const candidates = [
+    0,
+    time,
+    ...beats,
+    ...clips.flatMap((l) => [l.start, l.end]),
+  ];
   const nearest = candidates.reduce((a, b) =>
     Math.abs(b - edge) < Math.abs(a - edge) ? b : a,
   );
@@ -65,6 +71,18 @@ export function moveClip(
     throw Error("Clip exceeds source or project bounds.");
   return { ...l, start: a, end: b, offset };
 }
+export function transfer(clip: Layer, target: Layer) {
+  if (clip.locked || target.locked || clip.kind !== target.kind)
+    throw Error("Choose an unlocked track of the same type.");
+  return {
+    ...clip,
+    lane: laneOf(target),
+    height: target.height,
+    visible: target.visible,
+    solo: target.solo,
+    mute: target.mute,
+  };
+}
 export function Layers({
   t,
   duration,
@@ -80,6 +98,9 @@ export function Layers({
 }) {
   const { p, edit } = useStudio(),
     [selected, D] = useState(""),
+    [group, G] = useState<string[]>([]),
+    [mark, M] = useState<number>(),
+    [beats, BT] = useState(true),
     [snap, N] = useState(true),
     [ripple, R] = useState(false);
   const list = p.layers,
@@ -240,6 +261,16 @@ export function Layers({
   });
   function drag(e: React.PointerEvent, l: Layer) {
     e.stopPropagation();
+    if (e.ctrlKey || e.metaKey) {
+      G(
+        group.includes(l.id)
+          ? group.filter((x) => x !== l.id)
+          : [...group, l.id],
+      );
+      return;
+    }
+    const moving = group.includes(l.id) ? group : [l.id];
+    if (!group.includes(l.id)) G([]);
     D(l.id);
     if (l.locked) {
       seek(l.start);
@@ -262,16 +293,40 @@ export function Layers({
         delta =
           snapTo(
             anchor + delta,
-            list.filter((x) => x !== l),
+            list.filter((x) => !moving.includes(x.id)),
             t,
             Math.round((duration * 6) / width),
+            beats ? p.beats : [],
           ) - anchor;
       }
-      if (!delta) {
+      const lane = document
+        .elementFromPoint(ev.clientX, ev.clientY)
+        ?.closest<HTMLElement>("[data-lane]")?.dataset.lane;
+      const target =
+        !left && !right && lane && lane !== laneOf(l)
+          ? list.find((x) => laneOf(x) === lane)
+          : undefined;
+      if (!delta && !target) {
         seek(l.start);
         return;
       }
       try {
+        if (!left && !right) {
+          if (target && moving.length > 1)
+            throw Error("Transfer one clip at a time");
+          return commit(
+            list.map((item) => {
+              if (!moving.includes(item.id)) return item;
+              const next = moveClip(
+                item,
+                item.start + delta,
+                item.end + delta,
+                duration,
+              );
+              return target ? transfer(next, target) : next;
+            }),
+          );
+        }
         change(
           l,
           moveClip(
@@ -320,6 +375,65 @@ export function Layers({
           <input type="checkbox" checked={ripple} onChange={() => R(!ripple)} />{" "}
           Ripple delete
         </label>
+        <label>
+          <input type="checkbox" checked={beats} onChange={() => BT(!beats)} />
+          Beats
+        </label>
+        <button
+          onClick={() => {
+            if (mark === undefined) M(t);
+            else {
+              G(
+                list
+                  .filter(
+                    (l) =>
+                      l.end > Math.min(mark, t) && l.start < Math.max(mark, t),
+                  )
+                  .map((l) => l.id),
+              );
+              M(undefined);
+            }
+          }}
+        >
+          {mark === undefined ? "Mark range" : "Select to here"}
+        </button>
+        {!!group.length && (
+          <>
+            <button onClick={() => G([])}>Clear {group.length}</button>
+            <button
+              onClick={() => {
+                try {
+                  const items = list.filter((l) => group.includes(l.id));
+                  if (!items.length || items.some((l) => l.locked))
+                    throw Error("Select unlocked clips");
+                  const lanes = new Map<string, string>();
+                  const start = Math.min(...items.map((x) => x.start));
+                  commit([
+                    ...list,
+                    ...items.map((l) => {
+                      const key = laneOf(l);
+                      if (!lanes.has(key)) lanes.set(key, uid());
+                      return {
+                        ...moveClip(
+                          l,
+                          l.start + t - start,
+                          l.end + t - start,
+                          duration,
+                        ),
+                        id: uid(),
+                        lane: lanes.get(key),
+                      };
+                    }),
+                  ]);
+                } catch (e) {
+                  fail(e);
+                }
+              }}
+            >
+              Duplicate at cursor
+            </button>
+          </>
+        )}
         <small>
           Adding audio clips replaces the base mix. Add the original clip to
           layer it.
@@ -433,7 +547,17 @@ export function Layers({
           </fieldset>
         </div>
       )}
-      <div className="layerScroll">
+      <div
+        className="layerScroll"
+        key={zoom}
+        ref={(el) => {
+          if (el && el.dataset.centered !== "1") {
+            el.dataset.centered = "1";
+            el.scrollLeft =
+              (t / duration) * el.scrollWidth - el.clientWidth / 2;
+          }
+        }}
+      >
         <div
           style={{ width: zoom * 100 + "%", position: "relative" }}
           onPointerDown={(e) => {
@@ -448,22 +572,26 @@ export function Layers({
             </p>
           )}
           {lanes.map((k) => {
-            const group = list.filter((l) => laneOf(l) === k);
+            const members = list.filter((l) => laneOf(l) === k);
             return (
               <div
                 key={k}
+                data-lane={k}
                 style={{
-                  height: group[0].height,
+                  height: members[0].height,
                   position: "relative",
                   borderBottom: "1px solid #343347",
                 }}
               >
-                {group.map((l) => {
+                {members.map((l) => {
                   const a = p.assets.find((a) => a.id === l.asset);
                   return (
                     <div
                       key={l.id}
-                      className={"clip " + (l === clip ? "chosen" : "")}
+                      className={
+                        "clip " +
+                        (l === clip || group.includes(l.id) ? "chosen" : "")
+                      }
                       onPointerDown={(e) => drag(e, l)}
                       style={{
                         opacity: l.visible ? 1 : 0.5,

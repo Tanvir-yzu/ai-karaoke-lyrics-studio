@@ -7,6 +7,7 @@ import {
   defaults,
   fits,
   fresh,
+  validateEnd,
   useStudio,
   type Asset,
   type Project,
@@ -159,6 +160,8 @@ export function parseStyle(value: unknown): Style {
 const size = z.int().min(128).max(3840).multipleOf(2);
 const schema = z.object({
   version: z.literal(1),
+  beats: z.array(n).max(30000).default([]),
+  masterEnd: n.default(0),
   id,
   name: s,
   assets: z.array(asset).max(128),
@@ -240,7 +243,9 @@ export function portable(raw: unknown): Project {
     )
       throw Error("Missing audio clip");
   }
-  return { ...fresh(), ...data };
+  const value = { ...fresh(), ...data };
+  if (value.masterEnd) validateEnd(value, value.masterEnd);
+  return value;
 }
 export function Portable({
   open,
