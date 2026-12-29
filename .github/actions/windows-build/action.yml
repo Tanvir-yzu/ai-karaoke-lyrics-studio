@@ -6,6 +6,7 @@ runs:
     - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
       with:
         node-version: 24.18.0
+        cache: npm
     - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
       with:
         python-version: 3.12.10
@@ -21,6 +22,8 @@ runs:
         if ($LASTEXITCODE) { throw 'npm installation failed' }
         python -m pip install --only-binary=:all: --no-deps -r ai-engine/requirements-core.lock
         if ($LASTEXITCODE) { throw 'Python dependency installation failed' }
+        python -m venv --system-site-packages venv
+        if ($LASTEXITCODE) { throw "Debug sidecar environment failed" }
         curl.exe -fLsS https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-full_build.zip -o ffmpeg.zip
         if ($LASTEXITCODE -or (Get-FileHash ffmpeg.zip).Hash -ne 'B8CDEFAB5F50590A076C27C2B56B0294A0E6154FADED28BA1BA05EBC4F801F57') { throw 'FFmpeg archive mismatch' }
         Expand-Archive ffmpeg.zip "$env:RUNNER_TEMP/ffmpeg"

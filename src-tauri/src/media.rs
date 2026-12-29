@@ -96,6 +96,7 @@ async fn convert(s: &Studio, path: &Path, dest: &Path, args: &[&str]) -> R<()> {
 }
 #[tauri::command]
 pub async fn import_media(s: State<'_, Studio>, drop_files: bool) -> R<Vec<V>> {
+    let _operation = crate::updates::operation()?;
     let work = prepare_media(s.clone(), drop_files);
     tokio::select! { result=work=>result,_=s.cloud_stop.notified()=>Err("Cancelled".into())}
 }
@@ -233,6 +234,7 @@ pub(super) async fn prepare(s: &Studio, paths: Vec<PathBuf>, extensions: &[&str]
 const CODECS: [&str; 5] = ["libx264", "h264_nvenc", "h264_qsv", "h264_amf", "libx265"];
 #[tauri::command]
 pub async fn encoders(s: State<'_, Studio>) -> R<Vec<String>> {
+    let _operation = crate::updates::operation()?;
     let mut found = vec![];
     for name in CODECS {
         if run(ff(&s).args([
@@ -277,6 +279,7 @@ pub struct Render {
 }
 #[tauri::command]
 pub async fn begin(s: State<'_, Studio>, mut config: Export) -> R<bool> {
+    let _operation = crate::updates::operation()?;
     let clips = std::mem::take(&mut config.clips);
     let c = &config;
     if !CODECS.contains(&c.encoder.as_str())
@@ -363,6 +366,7 @@ pub async fn begin(s: State<'_, Studio>, mut config: Export) -> R<bool> {
 }
 #[tauri::command]
 pub async fn frame(s: State<'_, Studio>, request: Request<'_>) -> R<()> {
+    let _operation = crate::updates::operation()?;
     let InvokeBody::Raw(bytes) = request.body() else {
         return Err("Expected binary frame".into());
     };
@@ -383,6 +387,7 @@ pub async fn frame(s: State<'_, Studio>, request: Request<'_>) -> R<()> {
 }
 #[tauri::command]
 pub async fn finish(s: State<'_, Studio>, abort: bool) -> R<V> {
+    let _operation = crate::updates::operation()?;
     let mut r = s.render.lock().await.take().ok_or("No export")?;
     if abort {
         let _ = r.child.kill().await;
@@ -429,6 +434,7 @@ pub async fn finish(s: State<'_, Studio>, abort: bool) -> R<V> {
 }
 #[tauri::command]
 pub async fn import_audio(s: State<'_, Studio>) -> R<Option<V>> {
+    let _operation = crate::updates::operation()?;
     let extensions = ["mp3", "wav", "flac", "aac", "m4a", "ogg"];
     let Some(file) = rfd::AsyncFileDialog::new()
         .add_filter("Audio", &extensions)
@@ -483,6 +489,7 @@ pub async fn export_audio(
     master: Option<master::Master>,
     ext: String,
 ) -> R<Option<PathBuf>> {
+    let _operation = crate::updates::operation()?;
     if !matches!(ext.as_str(), "wav" | "mp3") {
         return Err("Unsupported format".into());
     }

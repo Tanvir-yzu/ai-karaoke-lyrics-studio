@@ -1,3 +1,6 @@
+import { useUpdates } from "./Updates";
+import { saveBeforeUpgrade } from "./updatePolicy";
+import { version as appVersion } from "../package.json";
 import { SoftwareSecurity } from "./SoftwareSecurity";
 import { AudioEditor } from "./AudioEditor";
 import { masterFor } from "./effects";
@@ -858,6 +861,18 @@ function Studio() {
   }
   const [start, Start] = useState<{ path: string; route: string }>();
   useReminders(Msg);
+  const updater = useUpdates(
+    async (install) => {
+      if (busy || !ready.current) throw Error("Waiting for Active Jobs");
+      Busy("Preparing update…");
+      try {
+        await saveBeforeUpgrade(() => useStudio.getState().p, persist, install);
+      } finally {
+        Busy("");
+      }
+    },
+    () => Open("Settings"),
+  );
   function exportVideo() {
     audio.current?.pause();
     Open("Export video");
@@ -1193,6 +1208,7 @@ function Studio() {
     if (modal === "Settings")
       return (
         <div className="stack">
+          {updater.panel}
           <B
             onClick={() => {
               Start({ path: "", route: "Settings" });
@@ -1272,16 +1288,17 @@ function Studio() {
           src="/karaflow.png"
           alt="KaraFlow AI Karaoke Lyrics Studio"
         />
-        <SoftwareSecurity />
+        <SoftwareSecurity updates={updater.about} />
       </div>
     );
   };
   return (
     <main>
+      {updater.toast}
       <header data-tauri-drag-region>
         <div className="brand" data-tauri-drag-region>
           <img src="/karaflow-icon.png" alt="" draggable={false} />
-          KaraFlow <small>v0.7.0</small>
+          KaraFlow <small>v{appVersion}</small>
         </div>
         <label className="projectName">
           Project{" "}
@@ -1307,6 +1324,7 @@ function Studio() {
           Export Video <Play fill="white" size={13} />
         </B>
         <div className="window">
+          {updater.bell}
           <button aria-label="Minimize" onClick={() => win.minimize()}>
             <Minus />
           </button>

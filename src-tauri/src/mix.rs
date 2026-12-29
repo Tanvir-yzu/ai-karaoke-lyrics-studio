@@ -38,6 +38,7 @@ pub async fn mix(
     clips: Vec<Clip>,
     master: Option<master::Master>,
 ) -> R<PathBuf> {
+    let _operation = crate::updates::operation()?;
     let work = render(&s, asset, clips, master);
     tokio::select! {r=work=>r,_=s.cloud_stop.notified()=>Err("Cancelled".into())}
 }

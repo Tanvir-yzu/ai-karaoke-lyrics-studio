@@ -45,6 +45,7 @@ fn transition(db: &Connection, key: &str, to: &str, note: &str) -> R<bool> {
 }
 #[tauri::command]
 pub fn job(s: State<Studio>, action: String, data: V) -> R<V> {
+    let _operation = crate::updates::operation()?;
     let db = s.db.lock().map_err(err)?;
     let key = data["id"].as_str().unwrap_or("");
     match action.as_str() {

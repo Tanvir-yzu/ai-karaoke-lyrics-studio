@@ -10,6 +10,7 @@ root = Path(__file__).resolve().parents[1]
 resources = root / ".local/resources"
 target = Path(tempfile.mkdtemp(dir=root / ".local", prefix="bundle-"))
 config = json.loads((root / "src-tauri/installer.conf.json").read_text())
+config["bundle"]["createUpdaterArtifacts"] = False  # final bytes are signed in the protected step
 manifest = config["bundle"]["resources"]
 omitted = 0
 kept = 0

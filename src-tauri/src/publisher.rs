@@ -409,6 +409,7 @@ async fn execute(
 }
 #[tauri::command]
 pub async fn publisher(s: State<'_, Studio>, app: AppHandle, action: String, data: V) -> R<V> {
+    let _operation = crate::updates::operation()?;
     let s = &*s;
     let act = action.as_str();
     match act {

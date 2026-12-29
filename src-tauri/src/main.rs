@@ -11,6 +11,7 @@ mod publish_queue;
 mod publisher;
 mod security;
 mod social;
+mod updates;
 use rusqlite::{params, Connection};
 use serde_json::{json, Value as V};
 use std::{
@@ -128,12 +129,14 @@ fn migrate(db: &Connection) -> R<()> {
         db.execute_batch(include_str!("../migrations/004.sql"))
             .map_err(err)?;
     }
+    updates::init(db)?;
     publish_queue::recover(db)?;
     social::init(db)?;
     jobs::recover(db)
 }
 #[tauri::command]
 fn project(s: State<Studio>, action: String, data: V) -> R<V> {
+    let _operation = crate::updates::operation()?;
     let mut db = s.db.lock().map_err(err)?;
     let key = data["id"].as_str().unwrap_or("");
     match action.as_str() {
@@ -187,6 +190,7 @@ fn project(s: State<Studio>, action: String, data: V) -> R<V> {
 }
 #[tauri::command]
 fn cancel(s: State<Studio>) -> R<()> {
+    let _operation = crate::updates::operation()?;
     s.cloud_stop.notify_waiters();
     if let Some(tx) = s.cancel.lock().map_err(err)?.take() {
         let _ = tx.send(());
@@ -195,6 +199,7 @@ fn cancel(s: State<Studio>) -> R<()> {
 }
 #[tauri::command]
 async fn worker(app: AppHandle, s: State<'_, Studio>, command: String, mut params: V) -> R<V> {
+    let _operation = crate::updates::operation()?;
     if !matches!(
         command.as_str(),
         "provider"
@@ -365,6 +370,7 @@ async fn worker(app: AppHandle, s: State<'_, Studio>, command: String, mut param
 }
 #[tauri::command]
 async fn write_lyrics(ext: String, content: String) -> R<()> {
+    let _operation = crate::updates::operation()?;
     if !["lrc", "txt", "ass", "json", "csv", "srt"].contains(&ext.as_str())
         || content.len() > 32000000
     {
@@ -480,6 +486,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             publisher::publisher,
             security::software_security,
+            updates::application_update,
             write_lyrics,
             project,
             worker,

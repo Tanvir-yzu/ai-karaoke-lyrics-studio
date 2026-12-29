@@ -9,7 +9,7 @@ function Get-KaraFlowSignTool {
 }
 
 function Get-KaraFlowSigningConfig([string]$Mode) {
-    if ($Mode -eq 'Development') { return @{provider='None'} }
+    if ($Mode -in 'Development','Updater') { return @{provider='None'} }
     $provider=$env:KF_SIGN_PROVIDER
     if ($Mode -eq 'Test') { $provider='Store' }
     elseif ($Mode -ne 'Production') { throw 'Unknown signing mode' }

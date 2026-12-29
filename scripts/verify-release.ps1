@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory)][string]$Folder,
-    [Parameter(Mandatory)][ValidateSet('Development','Test','Production')][string]$Mode,
+    [Parameter(Mandatory)][ValidateSet('Updater','Development','Test','Production')][string]$Mode,
     [string]$TestPin=$env:KF_SIGN_THUMBPRINT
 )
 $ErrorActionPreference='Stop'
@@ -8,11 +8,11 @@ $version=(Get-Content "$PSScriptRoot/../src-tauri/tauri.conf.json" -Raw -Encodin
 $prefix="KaraFlow_$version"
 $distribution=Join-Path $Folder distribution
 $setup="$($prefix)_x64-setup.exe"
-$sum="$($prefix)_SHA256SUMS.txt"
+$sum="SHA256SUMS.txt"
 $report=Get-Content -LiteralPath "$distribution/$($prefix)_SIGNATURE_REPORT.json" -Raw -Encoding utf8 | ConvertFrom-Json
 if ($report.mode -ne $Mode -or $report.version -ne $version) { throw 'Release metadata mismatch' }
 $expected=@{'karaflow.exe'="$Folder/karaflow.exe";$setup="$distribution/$setup"}
-if ($Mode -ne 'Development') { $expected['uninstall.exe']="$Folder/uninstall.exe" }
+if ($Mode -notin 'Development','Updater') { $expected['uninstall.exe']="$Folder/uninstall.exe" }
 foreach ($name in (Get-Content "$PSScriptRoot/owned-windows.json" -Raw | ConvertFrom-Json)) {
     $expected[$name]="$Folder/owned/$name"
 }

@@ -1,16 +1,8 @@
 name: Windows release
 on:
+  push:
+    tags: ['v*']
   workflow_dispatch:
-    inputs:
-      mode:
-        type: choice
-        required: true
-        options: [Development, Test, Production]
-        default: Development
-      draft:
-        description: Prepare a private GitHub draft after production verification
-        type: boolean
-        default: false
 permissions:
   contents: read
 concurrency:
@@ -21,106 +13,100 @@ defaults:
     shell: powershell
 jobs:
   validate:
-    if: github.repository == 'Tanvir-yzu/ai-karaoke-lyrics-studio' && github.ref == 'refs/heads/main'
+    if: github.repository == 'Tanvir-yzu/ai-karaoke-lyrics-studio' && github.ref_type == 'tag' && github.ref_protected
     runs-on: windows-2025
-    timeout-minutes: 90
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - uses: ./.github/actions/windows-build
-      - run: npm.cmd audit --audit-level=high
-      - run: npm.cmd run lint
-      - run: npm.cmd test
-      - run: python -m ruff check ai-engine
-      - run: python -X utf8 -m pytest ai-engine tests
-      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
-      - run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
-      - run: powershell.exe -NoProfile -NonInteractive -File tests/windows-signing.ps1
-      - if: inputs.mode != 'Production'
-        env:
-          BUILD_MODE: ${{ inputs.mode }}
-        run: ./scripts/build-signed-release.ps1 -Mode $env:BUILD_MODE
-      - if: inputs.mode == 'Development'
-        run: python -X utf8 tests/check_installer.py
-      - if: inputs.mode != 'Production'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: windows-${{ inputs.mode }}
-          path: release-artifacts/${{ inputs.mode }}/*/distribution/*
-          if-no-files-found: error
-  sign:
+      - run: |
+          git merge-base --is-ancestor HEAD origin/main
+          if ($LASTEXITCODE) { throw 'Release commit must be on main' }
+          python scripts/release_tools.py --tag $env:GITHUB_REF --scan
+  test:
     needs: validate
-    if: inputs.mode == 'Production' && github.repository == 'Tanvir-yzu/ai-karaoke-lyrics-studio' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+  sign:
+    needs: test
     runs-on: windows-2025
-    timeout-minutes: 90
-    environment: windows-production
+    timeout-minutes: 100
+    environment: karaflow-sign
+    outputs:
+      checksum: ${{ steps.verify.outputs.checksum }}
     permissions:
       contents: read
       id-token: write
     env:
+      BUILD_MODE: ${{ vars.KF_WINDOWS_SIGNING == 'Artifact' && 'Production' || vars.KF_ALLOW_TAURI_ONLY == 'true' && 'Updater' || 'Blocked' }}
       KF_SIGN_PROVIDER: Artifact
       KF_PUBLISHER: ${{ vars.KF_PUBLISHER }}
       KF_COPYRIGHT: ${{ vars.KF_COPYRIGHT }}
-      KF_UPDATE_PUBLIC_KEY: ${{ vars.KF_UPDATE_PUBLIC_KEY }}
       KF_ARTIFACT_ENDPOINT: ${{ vars.KF_ARTIFACT_ENDPOINT }}
       KF_ARTIFACT_ACCOUNT: ${{ vars.KF_ARTIFACT_ACCOUNT }}
       KF_ARTIFACT_PROFILE: ${{ vars.KF_ARTIFACT_PROFILE }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - run: |
+          if ($env:BUILD_MODE -eq 'Blocked') { throw 'Configure Artifact or explicitly allow Tauri-only releases' }
       - uses: ./.github/actions/windows-build
       - name: Install pinned Microsoft Dlib
+        if: env.BUILD_MODE == 'Production'
         run: |
-          if (!$env:KF_UPDATE_PUBLIC_KEY) { throw 'Missing updater public key' }
           curl.exe -fLsS https://api.nuget.org/v3-flatcontainer/microsoft.trusted.signing.client/1.0.95/microsoft.trusted.signing.client.1.0.95.nupkg -o client.zip
           if ($LASTEXITCODE -or (Get-FileHash client.zip).Hash -ne '3BFCF1E0A3CB42AF1692F0A8ED45C15DE070C2DE86F28A59B2795D904D8A920F') { throw 'Dlib archive mismatch' }
           Expand-Archive client.zip "$env:RUNNER_TEMP/client"
           "KF_ARTIFACT_DLIB=$env:RUNNER_TEMP/client/bin/x64/Azure.CodeSigning.Dlib.dll" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
       - uses: azure/login@814a0cba87cc67bdd2c5cb469183f1dbdad0e045
+        if: env.BUILD_MODE == 'Production'
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-      - run: ./scripts/build-signed-release.ps1 -Mode Production
+      - run: ./scripts/build-signed-release.ps1 -Mode $env:BUILD_MODE
       - name: Sign and verify updater artifact
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           $version=(Get-Content package.json -Raw | ConvertFrom-Json).version
-          ./scripts/sign-update.ps1 -Distribution "$PWD/release-artifacts/Production/$version/distribution"
-      - run: |
+          ./scripts/sign-update.ps1 -Distribution "$PWD/release-artifacts/$env:BUILD_MODE/$version/distribution"
+      - id: verify
+        run: |
           $version=(Get-Content package.json -Raw | ConvertFrom-Json).version
-          ./scripts/verify-release.ps1 -Folder "release-artifacts/Production/$version" -Mode Production
+          $folder="release-artifacts/$env:BUILD_MODE/$version"
+          ./scripts/verify-release.ps1 -Folder $folder -Mode $env:BUILD_MODE
+          python scripts/release_tools.py --tag $env:GITHUB_REF --assets "$folder/distribution"
+          if ($LASTEXITCODE) { throw 'Release integrity failure' }
+          "checksum=$((Get-FileHash "$folder/distribution/SHA256SUMS.txt").Hash)" | Out-File $env:GITHUB_OUTPUT -Encoding utf8 -Append
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: verified-windows
-          path: release-artifacts/Production/*/distribution/*
+          path: release-artifacts/*/*/distribution/*
           if-no-files-found: error
-  draft:
+          compression-level: 0
+  publish:
     needs: sign
-    if: inputs.draft && inputs.mode == 'Production'
     runs-on: windows-2025
-    environment: windows-draft
+    environment: ${{ github.event_name == 'push' && vars.KF_AUTO_PUBLISH == 'true' && 'karaflow-sign' || 'karaflow-publish' }}
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: verified-windows
           path: release
-      - name: Create draft only
+      - name: Validate transfer, verify draft asset digests and publish
         env:
+          EXPECTED_HASH: ${{ needs.sign.outputs.checksum }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          $report=Get-Content release/*SIGNATURE_REPORT.json -Raw -Encoding utf8 | ConvertFrom-Json
-          $v=$report.version
-          if ($v -notmatch '^\d+\.\d+\.\d+$' -or $report.mode -ne 'Production') { throw 'Release metadata mismatch' }
-          $setup="KaraFlow_$($v)_x64-setup.exe"
-          $entry=$report.files | Where-Object file -eq $setup
-          $sig=Get-AuthenticodeSignature "release/$setup"
-          if (!$entry -or $entry.status -ne 'Valid trusted production signature' -or $sig.Status -ne 'Valid' -or !$sig.TimeStamperCertificate -or $sig.SignerCertificate.Thumbprint -ne $entry.thumbprint -or (Get-FileHash "release/$setup").Hash -ne $entry.sha256) { throw 'Installer trust check failed' }
-          $files=(Get-ChildItem release -File).FullName
-          gh release create "v$v" --draft --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "KaraFlow AI $v" --notes-file "release/KaraFlow_$($v)_RELEASE_NOTES.md" @files
+          $sums=@(Get-ChildItem release -Recurse -File -Filter SHA256SUMS.txt)
+          if ($sums.Count -ne 1) { throw 'Ambiguous release' }
+          python scripts/release_tools.py --tag $env:GITHUB_REF --assets $sums[0].DirectoryName --publish
