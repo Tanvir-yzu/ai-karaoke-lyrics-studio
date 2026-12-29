@@ -11,6 +11,8 @@ runs:
         python-version: 3.12.10
     - shell: powershell
       run: |
+        python -m venv venv
+        if ($LASTEXITCODE) { throw 'Python virtual environment setup failed' }
         rustup toolchain install 1.100.1 --profile minimal --component clippy,rustfmt
         if ($LASTEXITCODE) { throw 'Rust installation failed' }
         rustup override set 1.100.1
