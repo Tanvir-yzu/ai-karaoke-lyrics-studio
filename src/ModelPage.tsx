@@ -1,8 +1,8 @@
-import {useState,useEffect} from "react";
-import {worker,type Status} from "./services";
-import {Button as B} from "./components/ui/button";
-import {useStudio} from "./model";
-import {models,type Run} from "./Inspector";
+import { useState, useEffect } from "react";
+import { worker, type Status } from "./services";
+import { Button as B } from "./components/ui/button";
+import { useStudio } from "./model";
+import { models, type Run } from "./Inspector";
 export function ModelPage({ run }: { run: Run }) {
   const [gpuName, setGpuName] = useState("");
   const [preferred, setPreferred] = useState(

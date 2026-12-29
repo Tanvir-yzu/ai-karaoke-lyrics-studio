@@ -89,6 +89,23 @@ const asset = z.object({
   format: z.object({ size: s, bit_rate: s.optional().default("unknown") }),
 });
 const style = z.object({
+  typography: z
+    .record(
+      z.string().max(80),
+      z.object({
+        font: z.enum([
+          "",
+          "Inter",
+          "Noto Sans SC",
+          "Noto Sans Bengali",
+          "Noto Sans Arabic",
+        ]),
+        scale: n.min(35).max(100),
+        leading: n.min(55).max(180),
+        align: z.enum(["left", "center", "right"]),
+      }),
+    )
+    .default({}),
   background: color,
   text: color,
   active: color,

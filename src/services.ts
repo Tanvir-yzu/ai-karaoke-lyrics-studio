@@ -215,7 +215,16 @@ export async function loadFonts(p: Project) {
       )
       .join("") || "中";
   await Promise.all(
-    [p.style.font, "Noto Sans Bengali", "Noto Sans Arabic"].flatMap((f) =>
+    [
+      p.style.font,
+      ...new Set(
+        Object.values(p.style.typography ?? {})
+          .map((v) => v.font)
+          .filter(Boolean),
+      ),
+      "Noto Sans Bengali",
+      "Noto Sans Arabic",
+    ].flatMap((f) =>
       [400, 700].map((w) =>
         document.fonts.load(w + ' 40px "' + f + '"', content).catch(() => {
           throw Error(

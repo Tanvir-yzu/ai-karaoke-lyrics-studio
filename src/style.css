@@ -1272,3 +1272,59 @@ header,
     scroll-behavior: auto !important;
   }
 }
+.modal.wide {
+  width: min(94vw, 1550px);
+}
+.doctor .row {
+  flex-wrap: wrap;
+}
+.doctor .row input,
+.doctor select {
+  width: auto;
+}
+.matrix {
+  overflow: auto;
+  max-height: 37vh;
+}
+.matrix table {
+  width: 100%;
+  text-align: left;
+}
+.matrix th {
+  position: sticky;
+  top: 0;
+  background: var(--raised);
+  padding: 0.7rem;
+}
+.matrix td {
+  padding: 0.7rem;
+  min-width: 10rem;
+  border-bottom: 1px solid var(--stroke);
+}
+.matrix td:first-child {
+  min-width: 4rem;
+}
+.matrix td:nth-child(3) {
+  min-width: 15rem;
+}
+.matrix tr.chosen {
+  background: var(--raised);
+}
+.heat {
+  position: relative;
+  height: 62px;
+  background: var(--raised);
+  color: var(--cyan);
+  overflow: hidden;
+}
+.heat i,
+.heat b {
+  position: absolute;
+  bottom: 0;
+  height: 7px;
+}
+.heat b {
+  width: 2px;
+  height: 100%;
+  background: var(--ink);
+}

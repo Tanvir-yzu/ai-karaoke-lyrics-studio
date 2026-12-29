@@ -1,5 +1,6 @@
 import { Rail, Palette, Splitter, StatusBar, useLayout } from "./Shell";
-import {ModelPage} from "./ModelPage";
+import { ModelPage } from "./ModelPage";
+import { Doctor } from "./Doctor";
 import { useUpdates } from "./Updates";
 import { saveBeforeUpgrade } from "./updatePolicy";
 import { version as appVersion } from "../package.json";
@@ -923,6 +924,24 @@ function Studio() {
     </div>
   );
   const modalBody = () => {
+    if (modal === "AI Sync Doctor")
+      return (
+        <Doctor
+          {...{
+            duration,
+            run,
+            seek,
+            choose,
+            selected,
+            time,
+            playing,
+            play,
+            loop,
+            open,
+          }}
+          repeat={Loop}
+        />
+      );
     if (modal === "Commands") return <Palette open={open} />;
     if (modal === "Export video")
       return (
@@ -1606,6 +1625,7 @@ function Studio() {
             role="dialog"
             className={
               "panel modal" +
+              (modal === "AI Sync Doctor" ? " wide" : "") +
               (modal === "Social Media Publisher" ? " publisher-modal" : "")
             }
           >

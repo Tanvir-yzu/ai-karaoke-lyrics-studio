@@ -320,10 +320,27 @@ export function paint(
       }
       font(size * 0.61);
       ctx.fillStyle = s.translation;
-      tr.forEach(({ key, text }, j) => {
+      tr.forEach(({ key, text, y }, j) => {
+        const spec = s.typography?.[key];
+        font((size * (spec?.scale ?? 61)) / 100);
+        if (spec?.font)
+          ctx.font =
+            (size * spec.scale) / 100 +
+            'px "' +
+            spec.font +
+            '", "Noto Sans Bengali","Noto Sans Arabic",sans-serif';
+        ctx.textAlign = spec?.align ?? "center";
         if (!channels.has(key)) return;
         ctx.direction = /^[\u0600-\u08ff]/.test(text) ? "rtl" : "ltr";
-        ctx.fillText(text, 0, size * (rows.length * pitch + 0.45 + j * 0.91));
+        ctx.fillText(
+          text,
+          (w / 2 - m - 3 * u) *
+            (spec?.align === "left" ? -1 : spec?.align === "right" ? 1 : 0),
+          size *
+            (Object.keys(s.typography ?? {}).length
+              ? y
+              : rows.length * pitch + 0.45 + j * 0.91),
+        );
       });
       ctx.restore();
     }

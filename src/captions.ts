@@ -155,6 +155,7 @@ export function layoutFor(
     s.spacing,
     s.pinyin,
     s.translations,
+    s.typography,
     targets,
   ]);
   const hit = cache.get(line);
@@ -172,16 +173,17 @@ export function layoutFor(
       s.spacing / s.size,
   );
   font(61);
-  const layout = fit(
-    line,
-    widths,
-    s,
-    targets,
-    width,
-    height,
-    u,
-    (str) => ctx.measureText(str).width / 100,
-  );
+  const layout = fit(line, widths, s, targets, width, height, u, (str, key) => {
+    const spec = s.typography?.[key];
+    font(spec?.scale ?? 61);
+    if (spec?.font)
+      ctx.font =
+        spec.scale +
+        'px "' +
+        spec.font +
+        '", "Noto Sans Bengali","Noto Sans Arabic",sans-serif';
+    return ctx.measureText(str).width / 100;
+  });
   if (typeof document === "undefined" || document.fonts.status === "loaded")
     cache.set(line, { key, layout });
   return layout;
@@ -195,7 +197,7 @@ function fit(
   width: number,
   height: number,
   u: number,
-  measure: (s: string) => number,
+  measure: (s: string, key: string) => number,
 ) {
   const translations = s.translations
     ? targets.filter((k) => line.translations[k])
@@ -205,13 +207,22 @@ function fit(
     const limit = width / size;
     const rows = lyricRows(line.chars, widths, limit);
     const tr = translations.flatMap((key) =>
-      wrapText(line.translations[key], limit, measure).map((text) => ({
-        key,
-        text,
-      })),
+      wrapText(line.translations[key], limit, (str) => measure(str, key)).map(
+        (text) => ({
+          key,
+          text,
+        }),
+      ),
     );
-    const block = rows.length * pitch + tr.length * 0.91;
-    return { rows, tr, widths, pitch, size, block };
+    let block = rows.length * pitch;
+    const positioned = tr.map((row) => {
+      const spec = s.typography?.[row.key],
+        step = Math.max(spec?.leading ?? 91, (spec?.scale ?? 61) * 1.15) / 100;
+      const y = block + step / 2;
+      block += step;
+      return { ...row, y };
+    });
+    return { rows, tr: positioned, widths, pitch, size, block };
   };
   let max = s.size * u;
   for (const w of widths) max = Math.min(max, width / w);

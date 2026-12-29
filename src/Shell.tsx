@@ -1,5 +1,6 @@
 import {
   Home,
+  Stethoscope,
   PlusSquare,
   Folder,
   Film,
@@ -23,6 +24,7 @@ import { useState, useEffect } from "react";
 import { project } from "./services";
 const nav = [
   "Dashboard",
+  "AI Sync Doctor",
   "New Project",
   "My Projects",
   "Media Library",
@@ -41,6 +43,7 @@ const nav = [
 ];
 const glyphs = [
   Home,
+  Stethoscope,
   PlusSquare,
   Folder,
   Film,
@@ -59,10 +62,10 @@ const glyphs = [
 ];
 const labels: Record<string, string[]> = {
   en: nav,
-  zh: "主页,新建项目,我的项目,媒体库,音频与歌词,音频编辑器,社交媒体导入,社交媒体发布,模板,AI 工具,模型管理,API 管理,历史与用量,设置,帮助,关于".split(
+  zh: "主页,同步诊断,新建项目,我的项目,媒体库,音频与歌词,音频编辑器,社交媒体导入,社交媒体发布,模板,AI 工具,模型管理,API 管理,历史与用量,设置,帮助,关于".split(
     ",",
   ),
-  bn: "ড্যাশবোর্ড,নতুন প্রকল্প,আমার প্রকল্প,মিডিয়া,অডিও ও গানের কথা,অডিও সম্পাদক,সামাজিক আমদানি,প্রকাশনা,টেমপ্লেট,এআই সরঞ্জাম,মডেল,এপিআই,ইতিহাস,সেটিংস,সহায়তা,পরিচিতি".split(
+  bn: "ড্যাশবোর্ড,সিঙ্ক পরীক্ষা,নতুন প্রকল্প,আমার প্রকল্প,মিডিয়া,অডিও ও গানের কথা,অডিও সম্পাদক,সামাজিক আমদানি,প্রকাশনা,টেমপ্লেট,এআই সরঞ্জাম,মডেল,এপিআই,ইতিহাস,সেটিংস,সহায়তা,পরিচিতি".split(
     ",",
   ),
 };

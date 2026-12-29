@@ -23,7 +23,7 @@ export type Line = Span & {
   text: string;
   original: string;
   chars: Glyph[];
-  words: (Span & { id: string; text: string })[];
+  words: (Span & { id: string; text: string; probability?: number })[];
   translations: Record<string, string>;
   locked: boolean;
 };
@@ -77,7 +77,14 @@ export const fits = [
   "Stretch",
   "Blurred background",
 ] as const;
+export const typography = {
+  font: "",
+  scale: 61,
+  leading: 91,
+  align: "center" as "center" | "left" | "right",
+};
 export const defaults = {
+  typography: {} as Record<string, typeof typography>,
   highlight: true,
   fit: "Crop",
   pattern: "None",
@@ -123,6 +130,7 @@ export const fresh = () => ({
   visual: "",
   lines: [] as Line[],
   transcript: [] as Line[],
+  corrections: [] as { at: string; details: string }[],
   style: defaults,
   width: 1080,
   height: 1920,
