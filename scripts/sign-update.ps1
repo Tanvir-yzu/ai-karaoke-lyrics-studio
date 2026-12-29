@@ -1,12 +1,13 @@
 param([Parameter(Mandatory)][string]$Distribution)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot
+$env:KF_UPDATE_PUBLIC_KEY=(Get-Content "$root/src-tauri/tauri.conf.json" -Raw | ConvertFrom-Json).plugins.updater.pubkey
 $version=(Get-Content "$root/src-tauri/tauri.conf.json" -Raw | ConvertFrom-Json).version
 $prefix="KaraFlow_$version"
 $name="$($prefix)_x64-setup.exe"
 $path=(Get-Item -LiteralPath (Join-Path $Distribution $name)).FullName
 $report=Get-Content -LiteralPath "$Distribution/$($prefix)_SIGNATURE_REPORT.json" -Raw -Encoding utf8 | ConvertFrom-Json
-if ($report.mode -ne 'Production' -or $report.version -ne $version -or !$env:KF_UPDATE_PUBLIC_KEY -or
+if ($report.mode -notin 'Production','Updater' -or $report.version -ne $version -or !$env:KF_UPDATE_PUBLIC_KEY -or
     !($env:TAURI_SIGNING_PRIVATE_KEY -or $env:TAURI_SIGNING_PRIVATE_KEY_PATH)) { throw 'Production update signing not configured' }
 $record=@($report.files | Where-Object file -eq $name)
 if ($record.Count -ne 1 -or !$record[0].sha256) { throw 'Missing installer record' }
@@ -16,7 +17,7 @@ foreach ($name in 'TAURI_SIGNING_PRIVATE_KEY','TAURI_SIGNING_PRIVATE_KEY_PATH','
     $credentials[$name]=[Environment]::GetEnvironmentVariable($name)
     [Environment]::SetEnvironmentVariable($name,$null)
 }
-$null=& "$PSScriptRoot/verify-signature.ps1" -Path $path -Mode Production -ExpectedHash $record[0].sha256
+$null=& "$PSScriptRoot/verify-signature.ps1" -Path $path -Mode $report.mode -ExpectedHash $record[0].sha256
 try {
     foreach ($name in $credentials.Keys) { [Environment]::SetEnvironmentVariable($name,$credentials[$name]) }
     $credentials.Clear()
@@ -29,7 +30,10 @@ try {
 }
 & cargo run --locked --quiet --manifest-path "$root/src-tauri/Cargo.toml" --example verify_update -- $path $version
 if ($LASTEXITCODE) { throw 'Updater signature, public key or version mismatch' }
+$name=Split-Path $path -Leaf
+$notes=Get-Content "$Distribution/RELEASE_NOTES.md" -Raw -Encoding utf8
 $manifest=@{
+    notes=$notes; size=(Get-Item -LiteralPath $path).Length
     version=$version; pub_date=$report.built
     platforms=@{'windows-x86_64'=@{
         url="https://github.com/Tanvir-yzu/ai-karaoke-lyrics-studio/releases/download/v$version/$name"
@@ -37,5 +41,5 @@ $manifest=@{
     }}
 }
 [IO.File]::WriteAllText((Join-Path $Distribution latest.json),($manifest | ConvertTo-Json -Depth 6))
-$sum="$($prefix)_SHA256SUMS.txt"
+$sum="SHA256SUMS.txt"
 & "$PSScriptRoot/generate-checksums.ps1" -Path (Get-ChildItem $Distribution -File | Where-Object Name -ne $sum).FullName -Output (Join-Path $Distribution $sum)

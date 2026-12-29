@@ -1,6 +1,5 @@
 import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 
 type Snapshot = {
   app: string;
@@ -12,15 +11,11 @@ type Snapshot = {
 };
 const request = <T,>(action: string) =>
   invoke<T>("software_security", { action });
-export function SoftwareSecurity() {
+export function SoftwareSecurity({ updates }: { updates: () => void }) {
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [busy, setBusy] = useState(true);
   const [details, showDetails] = useState(false);
   const [message, setMessage] = useState("");
-  const [progress, setProgress] = useState<{
-    received: number;
-    total?: number;
-  }>();
   const verify = () => {
     setBusy(true);
     setMessage("");
@@ -31,28 +26,12 @@ export function SoftwareSecurity() {
       .finally(() => setBusy(false));
   };
   useEffect(() => {
-    const task = listen<{ received: number; total?: number }>(
-      "update-progress",
-      (e) => setProgress(e.payload),
-    );
     const start = setTimeout(verify, 0);
     return () => {
       clearTimeout(start);
-      void task.then((stop) => stop());
     };
   }, []);
   const report = snapshot?.report;
-  const updates = () => {
-    setBusy(true);
-    setMessage("Checking for updates…");
-    void request<string>("updates")
-      .then(setMessage)
-      .catch((e) => setMessage("Update failed. Retry when ready. " + e))
-      .finally(() => {
-        setProgress(undefined);
-        setBusy(false);
-      });
-  };
   return (
     <section className="stack" style={{ overflowWrap: "anywhere" }}>
       <h3>Security and Software Integrity</h3>
@@ -91,13 +70,6 @@ export function SoftwareSecurity() {
         busy && <div>Checking Windows signature and installed files…</div>
       )}
       <div role="status">{message}</div>
-      {progress && (
-        <progress
-          aria-label="Downloading update"
-          max={progress.total}
-          value={progress.total ? progress.received : undefined}
-        />
-      )}
       <div className="row" style={{ flexWrap: "wrap" }}>
         <button disabled={busy} onClick={verify}>
           Verify Application Signature

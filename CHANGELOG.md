@@ -1,6 +1,7 @@
-## 0.7.0 development · 2026-12-29
+## 0.7.0 · 2026-12-29
 
-- Added Windows development, self-signed test and production release modes, SHA-256 inventories, timestamp and publisher gates, and a protected draft-only workflow.
+- Added version-bound Tauri updates, release checks, channel settings, measured download progress, installation guards and update history.
+- Added Windows development, self-signed test and production release modes, SHA-256 inventories, timestamp and publisher gates, and protected release gates.
 - About now checks Windows trust and installed runtime hashes. Production updates require a separate Tauri key and confirmation. Trusted production signing remains externally blocked.
 
 - Added Smart official API connections alongside dedicated browser profiles and manual publishing.

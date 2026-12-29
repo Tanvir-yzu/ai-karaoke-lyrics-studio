@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([ValidateSet('Development','Test','Production')][string]$Mode='Development')
+param([ValidateSet('Updater','Development','Test','Production')][string]$Mode='Development')
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot/signing-config.ps1"
 $root=Split-Path $PSScriptRoot
@@ -15,7 +15,10 @@ try {
     if ($env:CARGO_TARGET_DIR) { throw 'Use the default src-tauri/target release directory' }
     $config=Get-Content src-tauri/tauri.conf.json -Raw -Encoding utf8 | ConvertFrom-Json
     $version=$config.version
-    if ($version -notmatch '^\d+\.\d+\.\d+$' -or (Get-Content package.json -Raw|ConvertFrom-Json).version -ne $version -or
+    $python=if (Test-Path venv/Scripts/python.exe) { "venv/Scripts/python.exe" } else { "python.exe" }
+    & $python scripts/release_tools.py
+    if ($LASTEXITCODE) { throw "Release versions differ" }
+    if ($version -notmatch '^\d+\.\d+\.\d+(-(beta|rc)\.\d+)?$' -or (Get-Content package.json -Raw|ConvertFrom-Json).version -ne $version -or
         !(Select-String -Path src-tauri/Cargo.toml -SimpleMatch "version=""$version""")) { throw 'Inconsistent application versions' }
     if ($Mode -eq 'Test' -and !$env:KF_SIGN_THUMBPRINT) {
         $temporary=& "$PSScriptRoot/new-test-certificate.ps1"
@@ -40,6 +43,7 @@ try {
     $publisher=switch ($Mode) {
         Production {$env:KF_PUBLISHER}
         Test {'KaraFlow Local Test'}
+        Updater {'KaraFlow AI'}
         Development {'KaraFlow AI (development)'}
     }
     $overlay.bundle | Add-Member publisher $publisher
@@ -55,13 +59,13 @@ try {
         New-Item -ItemType Directory -Path $helpers -Force | Out-Null
         $dest=Join-Path $helpers $name
         Copy-Item -LiteralPath "src-tauri/target/release/$name" -Destination $dest
-        if ($Mode -ne 'Development') { $null=& "$PSScriptRoot/sign-windows.ps1" $dest $Mode }
+        if ($Mode -notin 'Development','Updater') { $null=& "$PSScriptRoot/sign-windows.ps1" $dest $Mode }
         $overlay.bundle.resources | Add-Member ($dest.Replace('\','/')) "owned/$name"
         $hashes=Get-Content $env:KF_RUNTIME_HASHES -Raw | ConvertFrom-Json
         $hashes | Add-Member "owned/$name" (Get-FileHash $dest).Hash.ToLowerInvariant()
         [IO.File]::WriteAllText($env:KF_RUNTIME_HASHES,($hashes | ConvertTo-Json))
     }
-    if ($Mode -ne 'Development') {
+    if ($Mode -notin 'Development','Updater') {
         $hook=@{cmd="$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe".Replace('\','/');args=@('-NoProfile','-NonInteractive','-File',"$PSScriptRoot/tauri-sign.ps1".Replace('\','/'),'%1')}
         $overlay.bundle.windows | Add-Member signCommand $hook
     }
@@ -78,12 +82,12 @@ try {
     $prefix="KaraFlow_$version"
     $setup="$($prefix)_x64-setup.exe"
     $bundle=Join-Path $root "src-tauri/target/release/bundle/nsis/KaraFlow AI_$($version)_x64-setup.exe"
-    if ($Mode -eq 'Development') {
+    if ($Mode -in 'Development','Updater') {
         Copy-Item -LiteralPath $exe -Destination "$work/karaflow.exe"
         Copy-Item -LiteralPath $bundle -Destination "$work/$setup"
     }
     if ((Get-FileHash $bundle).Hash -ne (Get-FileHash "$work/$setup").Hash) { throw 'Installer changed after packaging' }
-    if ($Mode -ne 'Development' -and !(Test-Path -LiteralPath "$work/uninstall.exe")) { throw 'Missing signed NSIS uninstaller' }
+    if ($Mode -notin 'Development','Updater' -and !(Test-Path -LiteralPath "$work/uninstall.exe")) { throw 'Missing signed NSIS uninstaller' }
     $targets=@("$work/karaflow.exe","$work/$setup")
     if (Test-Path "$work/uninstall.exe") { $targets+="$work/uninstall.exe" }
     foreach ($name in $owned) { $targets+="$work/owned/$name" }
@@ -94,6 +98,9 @@ try {
     New-Item -ItemType Directory -Path $out | Out-Null
     Copy-Item -LiteralPath "$work/$setup" -Destination $out
     [IO.File]::WriteAllText("$out/$($prefix)_SIGNATURE_REPORT.json",($manifest | ConvertTo-Json -Depth 6))
+    $last=git tag --merged HEAD^ --list 'v[0-9]*' --sort=-version:refname | Select-Object -First 1
+    $range=if ($last) { "$last..HEAD" } else { "HEAD" }
+    $changes=git log --no-merges --max-count=25 --format="- %s (%h)" $range
     $notes=@"
 # KaraFlow AI $version - Windows x64
 
@@ -107,10 +114,13 @@ Development and Test builds are for local evaluation only. A signature does not 
 The product name changed from KaraFlow. Check for an older installation separately.
 Live social publishing, clean install and upgrade qualification remain outstanding.
 
+Install manually once if your current installation predates updater support. Subsequent updates are in Settings.
 $(Get-Content CHANGELOG.md -Encoding utf8 -TotalCount 15 | Out-String)
+## Recent changes
+$($changes | Out-String)
 "@
-    [IO.File]::WriteAllText("$out/$($prefix)_RELEASE_NOTES.md",$notes)
-    & "$PSScriptRoot/generate-checksums.ps1" -Path (Get-ChildItem $out -File).FullName -Output "$out/$($prefix)_SHA256SUMS.txt"
+    [IO.File]::WriteAllText("$out/RELEASE_NOTES.md",$notes)
+    & "$PSScriptRoot/generate-checksums.ps1" -Path (Get-ChildItem $out -File).FullName -Output "$out/SHA256SUMS.txt"
     $final=Join-Path $root "release-artifacts/$Mode/$version"
     if (Test-Path $final) { $final+='-'+[guid]::NewGuid() }
     New-Item -ItemType Directory -Path $final -Force | Out-Null

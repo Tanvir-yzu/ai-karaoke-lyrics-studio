@@ -1102,3 +1102,5 @@ nav button.social-link {
 .fx-grid input:disabled {
   opacity: 0.35;
 }
+
+.updateCard {background:linear-gradient(125deg,#162845,#231b3e 65%,#113438);border:1px solid #48628b;border-radius:14px;padding:16px;overflow-wrap:anywhere;box-shadow:0 12px 40px #08081544}.updateCard summary{cursor:pointer;color:#82e2ef}.updateCard progress{width:100%;accent-color:#74e3cd}
