@@ -31,6 +31,59 @@ export function ModelPage({ run }: { run: Run }) {
             {status.cuda || 0} CUDA devices detected. Faster-Whisper and
             WhisperX use separate GPU libraries.
           </small>
+          <p>
+            {(status.available / 2 ** 30).toFixed(1)} GiB available ·{" "}
+            {status.gpu.length
+              ? status.gpu
+                  .map(
+                    (g) =>
+                      g.name + " · " + g.used + " / " + g.total + " MiB VRAM",
+                  )
+                  .join(", ")
+              : "VRAM unavailable"}
+          </p>
+          <B
+            onClick={() =>
+              run("Refreshing resources", async () => D(await worker("status")))
+            }
+          >
+            Refresh resources
+          </B>
+          <label>
+            Faster-Whisper workers
+            <select
+              value={p.workers}
+              onChange={(e) => edit({ workers: +e.target.value })}
+            >
+              <option>1</option>
+              <option>2</option>
+            </select>
+          </label>
+          <label>
+            CUDA batch size
+            <select
+              disabled={p.device !== "cuda"}
+              value={p.device === "cuda" ? p.batch : 1}
+              onChange={(e) => edit({ batch: +e.target.value })}
+            >
+              {[1, 2, 4, 8].map((n) => (
+                <option key={n}>{n}</option>
+              ))}
+            </select>
+          </label>
+          <small>
+            Jobs run in sequence. More workers use extra memory. CUDA batches
+            above one enable speech filtering and can change timing.
+          </small>
+          <label>
+            <input
+              type="checkbox"
+              checked={p.reuse}
+              onChange={(e) => edit({ reuse: e.target.checked })}
+            />{" "}
+            Keep one transcription model warm for up to 90 seconds between
+            requests
+          </label>
           {Object.entries(status.modules).map(([k, v]) => (
             <div className="row" key={k}>
               {k}

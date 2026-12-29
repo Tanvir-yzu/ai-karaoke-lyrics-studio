@@ -1,3 +1,4 @@
+import { Calendar, Thumbnail } from "./Planner";
 import { useEffect, useState } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -207,7 +208,7 @@ const templates: Record<string, string> = {
   "Practice session":
     "Practice {title} at your own pace. Save it for your next session.",
 };
-const tabs = ["Compose", "Queue", "History", "Settings"];
+const tabs = ["Compose", "Calendar", "Queue", "History", "Settings"];
 export function Publisher({
   start,
   notify,
@@ -484,7 +485,7 @@ export function Publisher({
       (tab === "History" || !["Cancelled", "Published"].includes(j.state)) &&
       (!status || j.state === status) &&
       (!platformFilter || j.platform === platformFilter) &&
-      (!accountFilter || j.label === accountFilter) &&
+      (!accountFilter || j.account === accountFilter) &&
       (!dateFilter ||
         new Date(j.updated * 1000).toDateString() ===
           new Date(dateFilter + "T00:00:00").toDateString()) &&
@@ -810,6 +811,7 @@ export function Publisher({
                   </small>
                 </>
               )}
+              <Thumbnail key={site} initial={body.title || p.name} />
               <details>
                 <summary>Song information</summary>
                 {input("Song title", song, Song)}
@@ -1220,12 +1222,22 @@ export function Publisher({
           <div className="pub-line">
             {input("Search", filter, Filter)}
             {select("Platform", platformFilter, ["", ...sites], PlatformFilter)}
-            {select(
-              "Account",
-              accountFilter,
-              ["", ...new Set(records.jobs.map((j) => j.label))],
-              AccountFilter,
-            )}
+            <label>
+              Account
+              <select
+                value={accountFilter}
+                onChange={(e) => AccountFilter(e.target.value)}
+              >
+                <option value="">All accounts</option>
+                {Array.from(
+                  new Map(records.jobs.map((j) => [j.account, j])),
+                ).map(([id, j]) => (
+                  <option key={id} value={id}>
+                    {j.platform} · {j.label} · {id?.slice(-6)}
+                  </option>
+                ))}
+              </select>
+            </label>
             {input("Updated", dateFilter, DateFilter, "date")}
             {select(
               "Status",
@@ -1253,7 +1265,13 @@ export function Publisher({
             ))}
           </div>
           {tab === "Queue" && timing}
-          {rows.length ? rows.map(row) : <article>No matching posts</article>}
+          {tab === "Calendar" ? (
+            <Calendar jobs={rows} row={row} />
+          ) : rows.length ? (
+            rows.map(row)
+          ) : (
+            <article>No matching posts</article>
+          )}
         </>
       )}
     </div>

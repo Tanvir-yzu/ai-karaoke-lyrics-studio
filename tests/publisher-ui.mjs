@@ -99,6 +99,18 @@ try {
   }
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).click({ timeout: 5000 });
+  await page.getByText("Design a local thumbnail").click();
+  const png = await page.evaluate(
+    () => document.createElement("canvas").toDataURL().split(",")[1],
+  );
+  await page
+    .getByLabel("Thumbnail image")
+    .setInputFiles({
+      name: "fixture.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(png, "base64"),
+    });
+  await page.waitForSelector("canvas:not([hidden])");
   await click("Instagram");
   await click("Suggest hashtags");
   assert.ok(
@@ -108,6 +120,9 @@ try {
         els.some((el) => el.value === "#Karaoke #English #Instagram"),
       ),
   );
+  await click("Calendar");
+  await page.getByLabel("Plan month").waitFor();
+  await page.getByText("Unscheduled · 1").click();
   await click("Queue");
   assert.equal(await page.locator("progress:not([value])").count(), 1);
   assert.equal(await page.getByText("Review & publish").count(), 0);

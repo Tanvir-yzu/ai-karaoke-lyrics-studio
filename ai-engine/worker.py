@@ -247,6 +247,35 @@ def cached_model(model):
     return folder
 
 
+def gpu_memory():
+    import subprocess
+
+    tool = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32/nvidia-smi.exe"
+    if not tool.is_file():
+        return []
+    try:
+        output = subprocess.run(
+            [
+                str(tool),
+                "--query-gpu=name,memory.used,memory.total",
+                "--format=csv,noheader,nounits",
+            ],
+            capture_output=True,
+            timeout=4,
+            check=True,
+            text=True,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+        return [
+            {"name": name, "used": int(used), "total": int(total)}
+            for name, used, total in (
+                row.rsplit(", ", 2) for row in output.stdout.splitlines()
+            )
+        ]
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return []
+
+
 def status():
     import platform
 
@@ -256,6 +285,8 @@ def status():
         "cpu": platform.processor(),
         "threads": os.cpu_count(),
         "ram": psutil.virtual_memory().total,
+        "available": psutil.virtual_memory().available,
+        "gpu": gpu_memory(),
         "modules": {
             m: bool(find_spec(m)) for m in ["faster_whisper", "whisperx", "demucs"]
         },
@@ -320,21 +351,54 @@ def download(model, report):
     return status()
 
 
-def transcribe(audio, p, report):
-    from faster_whisper import WhisperModel
+_loaded = None
 
-    model = WhisperModel(
-        str(locate(p["model"])),
-        device=p["device"],
-        compute_type=p.get("compute", "default"),
-        cpu_threads=p.get("threads", 0),
-        local_files_only=True,
+
+def transcribe(audio, p, report):
+    import time
+
+    from faster_whisper import BatchedInferencePipeline, WhisperModel
+
+    global _loaded
+    start = time.perf_counter()
+    folder = locate(p["model"])
+    workers = int(p.get("workers", 1))
+    batch = int(p.get("batch", 1)) if p["device"] == "cuda" else 1
+    if workers not in (1, 2) or batch not in (1, 2, 4, 8):
+        raise ValueError("Invalid worker or batch limit")
+    key = (
+        str(folder),
+        p["device"],
+        p.get("compute", "default"),
+        p.get("threads", 0),
+        workers,
     )
+    reused = bool(_loaded and _loaded[0] == key)
+    if not reused:
+        _loaded = None
+        model = WhisperModel(
+            key[0],
+            device=key[1],
+            compute_type=key[2],
+            cpu_threads=key[3],
+            num_workers=workers,
+            local_files_only=True,
+        )
+        if "--reuse" in sys.argv:
+            _loaded = (key, model)
+    else:
+        model = _loaded[1]
+    ready = time.perf_counter()
+    kwargs = {}
+    if batch > 1:
+        model = BatchedInferencePipeline(model=model)
+        kwargs["batch_size"] = batch
     segments, info = model.transcribe(
         audio,
         language=p.get("language") or None,
         word_timestamps=True,
-        vad_filter=p.get("vad", False),
+        vad_filter=batch > 1 or p.get("vad", False),
+        **kwargs,
         beam_size=p.get("beam", 5),
         initial_prompt=p.get("prompt") or None,
         temperature=p.get("temperature", 0.0),
@@ -360,7 +424,15 @@ def transcribe(audio, p, report):
         raise ValueError(
             "No speech detected. Try disabling VAD or adding lyrics manually."
         )
-    return {"lines": lines, "language": info.language}
+    return {
+        "lines": lines,
+        "language": info.language,
+        "performance": {
+            "reused": reused,
+            "loadSeconds": ready - start,
+            "inferenceSeconds": time.perf_counter() - ready,
+        },
+    }
 
 
 def alignment_text(text):
@@ -713,7 +785,7 @@ def execute(cmd, p, report):
     raise ValueError("Unsupported operation")
 
 
-def main():
+def main(raw):
     out = sys.stdout
     req = {}
 
@@ -729,7 +801,7 @@ def main():
 
     with contextlib.redirect_stdout(sys.stderr):
         try:
-            req = json.loads(sys.stdin.readline())
+            req = json.loads(raw)
             if req["version"] != 1:
                 raise ValueError("Protocol version")
             send(
@@ -742,4 +814,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    for raw in sys.stdin:
+        main(raw)
+        if "--reuse" not in sys.argv:
+            break

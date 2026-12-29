@@ -143,3 +143,19 @@ def test_missing_snapshot_names_model_and_stays_offline(monkeypatch, tmp_path):
     with pytest.raises(FileNotFoundError, match="medium.*AI Model Manager"):
         w.locate("medium")
     assert w.status()["models"]["medium"] is None
+
+
+def test_resources_and_bounds(monkeypatch, tmp_path):
+    monkeypatch.setattr(w, "locate", lambda _: tmp_path)
+    for workers, batch in [(3, 1), (1, 9)]:
+        with pytest.raises(ValueError):
+            w.transcribe(
+                "unused",
+                dict(model="base", device="cuda", workers=workers, batch=batch),
+                print,
+            )
+
+
+def test_gpu_absent_is_unknown(monkeypatch, tmp_path):
+    monkeypatch.setenv("SystemRoot", str(tmp_path))
+    assert w.gpu_memory() == []

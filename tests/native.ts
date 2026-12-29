@@ -34,15 +34,23 @@ async function main() {
     compute: "int8",
     language: "zh",
     model: "base",
+    reuse: true,
   };
   const transcript = await worker<{ lines: Line[] }>("transcribe", params);
+  const warm = await worker<{ performance: { reused: boolean } }>(
+    "transcribe",
+    { ...params, beam: 4 },
+  );
+  if (!warm.performance.reused) throw Error("No model reuse");
   store.edit({ lines: transcript.lines });
   progress("Aligning");
-  const skipAlignment=import.meta.env.VITE_SKIP_ALIGNMENT==="1";
-  const aligned = skipAlignment?transcript.lines:await worker<Line[]>("align", {
-    ...params,
-    lines: transcript.lines,
-  });
+  const skipAlignment = import.meta.env.VITE_SKIP_ALIGNMENT === "1";
+  const aligned = skipAlignment
+    ? transcript.lines
+    : await worker<Line[]>("align", {
+        ...params,
+        lines: transcript.lines,
+      });
   const chars = aligned.flatMap((x) => x.chars);
   const starts = [
     0,
@@ -74,7 +82,10 @@ async function main() {
       })),
     };
   });
-  if (!skipAlignment&&!lines.some((l) => l.chars.some((c) => c.source === "acoustic")))
+  if (
+    !skipAlignment &&
+    !lines.some((l) => l.chars.some((c) => c.source === "acoustic"))
+  )
     throw Error("No acoustic times");
   const captions = [
     ["হ্যালো!", "Hello!"],
@@ -166,7 +177,12 @@ async function main() {
     throw Error("Playback clock mismatch");
   await (await import("./interaction")).exerciseTimeline();
   store.load(restored);
-  const results = [skipAlignment?"Timeline passed · alignment skipped":"Timeline and timing pass","Peak "+levels.peak+" dBFS"];
+  const results = [
+    skipAlignment
+      ? "Timeline passed · alignment skipped"
+      : "Timeline and timing pass",
+    "Peak " + levels.peak + " dBFS",
+  ];
   for (const selected of (import.meta.env.VITE_TEST_ENCODER || "libx264").split(
     ",",
   )) {

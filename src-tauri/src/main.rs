@@ -50,6 +50,7 @@ struct Studio {
     render: tokio::sync::Mutex<Option<media::Render>>,
     cancel: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
     dropped: Mutex<Vec<PathBuf>>,
+    warm: Mutex<Option<(String, tokio::process::Child)>>,
 }
 impl Studio {
     fn folder(&self, key: &str) -> R<PathBuf> {
@@ -278,7 +279,13 @@ async fn worker(app: AppHandle, s: State<'_, Studio>, command: String, mut param
                 .ok()
         })
         .unwrap_or_default();
-    let version = if command == "align" { "v4" } else { "v3" };
+    let version = if command == "align" {
+        "v4"
+    } else if command == "transcribe" {
+        "v5"
+    } else {
+        "v3"
+    };
     let key = hash(format!("{version}/{command}/{revision}/{params}"));
     let cache = matches!(command.as_str(), "transcribe" | "align" | "pinyin");
     if cache {
@@ -336,12 +343,28 @@ async fn worker(app: AppHandle, s: State<'_, Studio>, command: String, mut param
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit());
-        let mut child = c
-            .spawn()
-            .map_err(|e| format!("Python runtime unavailable. Run setup. {e}"))?;
+        // Retain only a successful local transcription. Dropping a checked-out
+        // child on cancellation or protocol error terminates it via kill_on_drop.
+        let reuse = command == "transcribe" && params["reuse"] == true;
+        if reuse {
+            c.arg("--reuse");
+        }
+        let warm = s.warm.lock().map_err(err)?.take();
+        let mut child = match warm {
+            Some((_, mut child)) if reuse => {
+                if child.try_wait().map_err(err)?.is_none() {
+                    child
+                } else {
+                    c.spawn().map_err(err)?
+                }
+            }
+            _ => c
+                .spawn()
+                .map_err(|e| format!("Python runtime unavailable. Run setup. {e}"))?,
+        };
         child
             .stdin
-            .take()
+            .as_mut()
             .unwrap()
             .write_all(format!("{payload}\n").as_bytes())
             .await
@@ -359,6 +382,20 @@ async fn worker(app: AppHandle, s: State<'_, Studio>, command: String, mut param
                 if cache {
                     s.cache(&key, result)?
                 }
+                if reuse {
+                    child.stdout = Some(reader.into_inner().into_inner());
+                    *s.warm.lock().map_err(err)? = Some((job.clone(), child));
+                    let handle = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        tokio::time::sleep(Duration::from_secs(90)).await;
+                        let state = handle.state::<Studio>();
+                        if let Ok(mut slot) = state.warm.lock() {
+                            if slot.as_ref().is_some_and(|(key, _)| key == &job) {
+                                slot.take();
+                            }
+                        };
+                    });
+                }
                 return Ok(result.clone());
             }
             app.emit("progress", &msg["progress"]).map_err(err)?;
@@ -371,6 +408,37 @@ async fn worker(app: AppHandle, s: State<'_, Studio>, command: String, mut param
     let result = tokio::select! {r=run=>r,_=rx=>Err("Cancelled".into()),_=tokio::time::sleep(Duration::from_secs(7200))=>Err("Worker timed out".into())};
     s.cancel.lock().map_err(err)?.take();
     result
+}
+#[tauri::command]
+async fn save_thumbnail(data: String) -> R<bool> {
+    use base64::Engine;
+    use std::io::Write;
+    let _operation = crate::updates::operation()?;
+    if data.len() > 8_000_000 {
+        return Err("Thumbnail too large".into());
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .map_err(err)?;
+    if !bytes.starts_with(&[255, 216, 255]) || !bytes.ends_with(&[255, 217]) {
+        return Err("Expected JPEG".into());
+    }
+    let Some(file) = rfd::AsyncFileDialog::new()
+        .set_file_name("thumbnail.jpg")
+        .add_filter("JPEG", &["jpg"])
+        .save_file()
+        .await
+    else {
+        return Ok(false);
+    };
+    fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(file.path().with_extension("jpg"))
+        .map_err(err)?
+        .write_all(&bytes)
+        .map_err(err)?;
+    Ok(true)
 }
 #[tauri::command]
 async fn write_lyrics(ext: String, content: String) -> R<()> {
@@ -451,6 +519,7 @@ fn main() {
                 render: Default::default(),
                 cancel: Default::default(),
                 dropped: Default::default(),
+                warm: Default::default(),
             });
             publisher::start(app.handle().clone());
             Ok(())
@@ -492,6 +561,7 @@ fn main() {
             security::software_security,
             updates::application_update,
             write_lyrics,
+            save_thumbnail,
             project,
             worker,
             cancel,

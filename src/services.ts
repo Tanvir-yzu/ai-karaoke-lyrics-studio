@@ -29,6 +29,8 @@ export type Status = {
   cpu: string;
   threads: number;
   ram: number;
+  available: number;
+  gpu: { name: string; used: number; total: number }[];
   cuda: number;
   compute: string[];
   modules: Record<string, boolean>;
