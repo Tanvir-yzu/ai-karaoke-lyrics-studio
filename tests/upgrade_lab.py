@@ -3,12 +3,15 @@ Builds two versions from the same source with test-only identities and a local u
 No public release or production profile access. Requires built dist/ and npm ci.
 """
 
+import http.server
 import json
 import os
 import shutil
 import sqlite3
+import ssl
 import subprocess
 import tempfile
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -75,6 +78,76 @@ with tempfile.TemporaryDirectory(prefix="karaflow-lab-") as tmp:
     config["bundle"]["publisher"] = name
     config["build"].pop("beforeBuildCommand")
     config["plugins"]["updater"]["pubkey"] = Path(str(key) + ".pub").read_text().strip()
+    # Loopback-only HTTPS fixture with an ephemeral, process-local trust root.
+    cert = src / "lab.crt"
+    (base / "lab.cnf").write_text("[req]\ndistinguished_name=dn\n[dn]\n")
+    run(
+        [
+            "openssl",
+            "req",
+            "-config",
+            base / "lab.cnf",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-x509",
+            "-days",
+            "1",
+            "-subj",
+            "/CN=localhost",
+            "-addext",
+            "subjectAltName=DNS:localhost,IP:127.0.0.1",
+            "-keyout",
+            base / "lab.key",
+            "-out",
+            cert,
+        ],
+        stderr=subprocess.DEVNULL,
+    )
+
+    class Fixture(http.server.BaseHTTPRequestHandler):
+        attempts = 0
+
+        def do_GET(self):
+            if self.path == "/latest.json":
+                body = json.dumps(manifest).encode()
+            elif (
+                self.path
+                == f"/releases/download/v{after}/KaraFlow_{after}_x64-setup.exe"
+            ):
+                Fixture.attempts += 1
+                body = artifacts[after][0].read_bytes()
+                if Fixture.attempts == 1:
+                    body = body[:-1] + bytes([body[-1] ^ 1])
+            else:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fixture)
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(cert, base / "lab.key")
+    server.socket = ctx.wrap_socket(server.socket, server_side=True)
+    origin = f"https://127.0.0.1:{server.server_port}"
+    config["plugins"]["updater"]["endpoints"] = [origin + "/latest.json"]
+    security = src / "src/security.rs"
+    security.write_text(
+        security.read_text(encoding="utf8").replace(
+            "https://github.com/Tanvir-yzu/ai-karaoke-lyrics-studio", origin
+        ),
+        encoding="utf8",
+    )
+    updates = src / "src/updates.rs"
+    updates.write_text(
+        updates.read_text(encoding="utf8").replace(
+            "c.https_only(true)",
+            'c.https_only(true).no_proxy().tls_certs_merge([lab_http::Certificate::from_pem(include_bytes!("../lab.crt")).unwrap()])',
+        ),
+        encoding="utf8",
+    )
     # Instrument only the disposable copy. Exercise the actual verification, lock,
     # checkpoint, plugin install, NSIS restart and startup reconciliation code.
     main = src / "src/main.rs"
@@ -93,7 +166,12 @@ pub fn lab(app:AppHandle) {
         let result=async {
             if VERSION=="0.6.99" {
                 db(&s)?.execute("INSERT INTO projects VALUES('qa','Upgrade fixture','{}',1)",[]).map_err(err)?;
-                let raw=serde_json::from_slice(&fs::read(s.root.join("updates/manifest.json")).map_err(err)?).map_err(err)?;
+                let update=app.updater_builder().configure_client(|c|c.https_only(true).no_proxy().tls_certs_merge([lab_http::Certificate::from_pem(include_bytes!("../lab.crt")).unwrap()])).build().map_err(err)?.check().await.map_err(err)?.ok_or("Missing update")?;
+                let raw=update.raw_json;
+                if run(&s,&app,"download",&raw).await.is_ok() || s.root.join("updates/candidate.exe").exists() {
+                    return Err("Modified download was accepted".into())
+                }
+                run(&s,&app,"download",&raw).await?;
                 run(&s,&app,"install",&raw).await?;
             } else {
                 fs::write(s.root.join("restarted"),VERSION).map_err(err)?;
@@ -105,7 +183,14 @@ pub fn lab(app:AppHandle) {
     });
 }
 """)
-    cargo = (src / "Cargo.toml").read_text()
+    cargo = (
+        (src / "Cargo.toml")
+        .read_text()
+        .replace(
+            "[dependencies]",
+            '[dependencies]\nlab_http={package="reqwest",version="=0.13.5",default-features=false,features=["native-tls"]}',
+        )
+    )
     artifacts = {}
     original_version = config["version"]
     for v in (before, after):
@@ -129,24 +214,24 @@ pub fn lab(app:AppHandle) {
     run([artifacts[before][0], "/S", "/NS"], timeout=120)
     first = install / f"{name}.exe"
     wait_for(first)
-    cache = profile / "updates"
-    cache.mkdir(parents=True)
-    shutil.copyfile(artifacts[after][0], cache / "candidate.exe")
     manifest = {
         "version": after,
         "notes": "Local upgrade fixture",
         "platforms": {
             "windows-x86_64": {
                 "signature": artifacts[after][1],
-                "url": f"https://github.com/Tanvir-yzu/ai-karaoke-lyrics-studio/releases/download/v{after}/KaraFlow_{after}_x64-setup.exe",
+                "url": f"{origin}/releases/download/v{after}/KaraFlow_{after}_x64-setup.exe",
             }
         },
     }
-    (cache / "manifest.json").write_text(json.dumps(manifest))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
     (profile / "preserve.txt").write_text("keep")
     run([first], timeout=120)
     if (profile / "error").exists():
         raise RuntimeError((profile / "error").read_text())
+    server.shutdown()
+    server.server_close()
+    assert Fixture.attempts == 2
     wait_for(profile / "restarted")
     assert (profile / "restarted").read_text() == after
     assert (profile / "preserve.txt").read_text() == "keep"
@@ -159,7 +244,8 @@ pub fn lab(app:AppHandle) {
     ).fetchone() == (before, after, "Updated")
     db.close()
     print(
-        "PASS NSIS upgrade, restart, SQLite history and data preservation", flush=True
+        "PASS HTTPS discovery, tamper rejection, retry, NSIS upgrade, restart, SQLite history and data preservation",
+        flush=True,
     )
     time.sleep(3)
     run([install / "uninstall.exe", "/S"], timeout=120)

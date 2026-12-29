@@ -36,7 +36,7 @@ Invoke-KaraFlowCheck $python -m ruff check ai-engine
 Invoke-KaraFlowCheck $python -X utf8 -m pytest ai-engine tests
 Invoke-KaraFlowCheck cargo fmt --manifest-path src-tauri/Cargo.toml --check
 Invoke-KaraFlowCheck cargo test --locked --manifest-path src-tauri/Cargo.toml
-Invoke-KaraFlowCheck cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+Invoke-KaraFlowCheck cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets '--' -D warnings
 Invoke-KaraFlowCheck powershell.exe -NoProfile -NonInteractive -File tests/windows-signing.ps1
 Assert-KaraFlowClean
 if ($DryRun -or !$CreateTag) { Write-Host "Validated $tag. No tag created."; return }
