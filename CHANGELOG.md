@@ -1,3 +1,10 @@
+## 0.8.0
+
+- Added the resizable Creator Studio workspace, Sync Doctor review, multilingual editing and translation typography.
+- Added grouped clip editing, beat markers, time-based thumbnails and a validated soundtrack end point.
+- Added local export preflight, multi-size rendering, publishing calendar and local thumbnail design.
+- Added optional model reuse and separate loading and inference measurements. This unsigned development candidate is for evaluation.
+
 ## 0.7.1
 
 - Automated patch from main at 44189bc5ad29. See the release notes for commits since v0.7.0.
