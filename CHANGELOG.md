@@ -1,3 +1,7 @@
+## 0.7.1
+
+- Automated patch from main at 44189bc5ad29. See the release notes for commits since v0.7.0.
+
 ## 0.7.0 · 2026-12-29
 
 - Added version-bound Tauri updates, release checks, channel settings, measured download progress, installation guards and update history.
