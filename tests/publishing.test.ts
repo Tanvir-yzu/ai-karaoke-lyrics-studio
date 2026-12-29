@@ -40,3 +40,15 @@ test("metadata preview and video format", () => {
     "'=1+1",
   );
 });
+
+test("Smart API preview includes multilingual descriptions and proof in CSV", () => {
+  const body = {
+    caption: "練習",
+    description: "শুভ সকাল",
+    hashtags: "#歌 🎤",
+  } as Body;
+  expect(joinPost(body, "Instagram", true)).toBe("練習\n\nশুভ সকাল\n\n#歌 🎤");
+  expect(
+    csv([{ body, updated: 1, progress: { evidence: "API read-back" } } as Job]),
+  ).toContain("API read-back");
+});

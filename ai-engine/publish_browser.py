@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(os.environ.get("KARAFLOW_PUBLISH", ".")).resolve()
 SITES = {
     "YouTube": "https://studio.youtube.com/",
-    "Facebook": "https://www.facebook.com/",
+    "Facebook": "https://www.facebook.com/reels/create/",
     "Instagram": "https://www.instagram.com/",
 }
 REQUEST = ""
@@ -83,6 +83,23 @@ def default_browser(url):
     )
 
 
+def profile(account):
+    name = account["browser"]
+    require(name in ("Chrome", "Edge", "Chromium"), "Choose a dedicated browser")
+    key = str(uuid.UUID(account["id"]))
+    # Existing accounts have an immutable browser and retain their original directory.
+    base = ROOT / "profiles"
+    legacy = base / key
+    folder = legacy if legacy.exists() else base / name / key
+    for part in (base, folder.parent, folder):
+        require(
+            not part.is_symlink() and not part.is_junction(), "Unsafe browser profile"
+        )
+        part.mkdir(exist_ok=True)
+    require(folder.resolve() == folder, "Unsafe browser profile")
+    return folder
+
+
 def launch(account):
     site = account["platform"]
     url = SITES[site]
@@ -92,8 +109,7 @@ def launch(account):
         return {}
     exe = browsers().get(browser)
     require(exe, "Browser unavailable. Choose an installed browser.")
-    folder = ROOT / "profiles" / str(uuid.UUID(account["id"]))
-    folder.mkdir(parents=True, exist_ok=True)
+    folder = profile(account)
     child = subprocess.Popen(
         [
             str(exe),
@@ -154,9 +170,20 @@ def diagnostics(probe=False):
                         executable_path=str(path), headless=True
                     )
                     page = browser.new_page()
-                    page.set_content("<title>KaraFlow local check</title>")
+                    page.set_content('<input type="file"><textarea></textarea>')
+                    caption = "KaraFlow · 你好 · গান #🎤"
+                    page.locator("textarea").fill(caption)
+                    page.locator("input").set_input_files(
+                        {
+                            "name": "probe.mp4",
+                            "mimeType": "video/mp4",
+                            "buffer": b"local",
+                        }
+                    )
                     result["compatibility"][name] = (
-                        page.title() == "KaraFlow local check"
+                        page.locator("textarea").input_value() == caption
+                        and page.locator("input").evaluate("el => el.files[0].size")
+                        == 5
                     )
                     browser.close()
                 except Exception:  # noqa: BLE001

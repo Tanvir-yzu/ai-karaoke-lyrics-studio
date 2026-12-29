@@ -71,6 +71,7 @@ const base = {
   length: "Short",
   emoji: "Light",
   timeout: "900",
+  warning: "90",
   retry: "3",
   favorites: "",
   brand: "",
@@ -89,13 +90,22 @@ const when = (s: number) =>
   s ? new Date(s * 1000).toLocaleString() : "On review";
 const size = (n: number) => (n / 1048576).toFixed(2) + " MB";
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+function desktop(message: string) {
+  if (saved("prefs").notifications)
+    void call("notify", { message }).catch(() => {
+      if (
+        typeof Notification !== "undefined" &&
+        Notification.permission === "granted"
+      )
+        new Notification("KaraFlow", { body: message });
+    });
+}
 export function useReminders(show: (s: string) => void) {
   useEffect(() => {
     const seen = new Set<string>();
     const unlisten = listen<string>("publisher-notice", ({ payload }) => {
       show(payload);
-      if (saved("prefs").notifications && Notification.permission === "granted")
-        new Notification("KaraFlow", { body: payload });
+      desktop(payload);
     });
     const poll = () =>
       call<Records>("list")
@@ -113,11 +123,7 @@ export function useReminders(show: (s: string) => void) {
                 const message =
                   "Review scheduled post • " + j.platform + " / " + j.label;
                 show(message);
-                if (
-                  saved("prefs").notifications &&
-                  Notification.permission === "granted"
-                )
-                  new Notification("KaraFlow", { body: message });
+                desktop(message);
               }
             }
           }
@@ -229,6 +235,7 @@ export function Publisher({
   const [mode, Mode] = useState(
     start?.route.includes("API") ? "API" : pref.mode,
   );
+  const [smartApi, SmartApi] = useState(true);
   const [label, Label] = useState(""),
     [selected, Selected] = useState<string[]>([]);
   const [clip, Media] = useState<Clip>(),
@@ -266,12 +273,7 @@ export function Publisher({
   }
   const refresh = () => call<Records>("list").then(RecordsState);
   const message = (s: string) => {
-    if (
-      s.startsWith("AI versions") &&
-      pref.notifications &&
-      Notification.permission === "granted"
-    )
-      new Notification("KaraFlow", { body: s });
+    if (s.startsWith("AI versions")) desktop(s);
     Notice(s);
     notify(s);
   };
@@ -413,7 +415,7 @@ export function Publisher({
         .map((a) => {
           const b = bodies[a.platform] || empty(a.platform, pref.language);
           const errors = validate(clip, b, a.platform);
-          if (!draft && a.mode === "API" && errors.length)
+          if (!draft && a.remote && errors.length)
             throw Error(a.label + " • " + errors.join(" "));
           return {
             account: a.id,
@@ -502,7 +504,7 @@ export function Publisher({
   function row(j: Job) {
     const id = j.id,
       s = j.state,
-      api = j.mode === "API",
+      api = j.mode === "API" || (j.mode === "Smart" && !!j.actor),
       r = j.progress;
     const op = (name: string, op: string, extra = {}) =>
       button(name, "control", { id, op, ...extra });
@@ -510,6 +512,7 @@ export function Publisher({
       button(name, action, {
         id,
         timeout: Number(pref.timeout),
+        warning: Number(pref.warning),
         retry: Number(pref.retry),
         reference: ref[id],
       });
@@ -519,7 +522,9 @@ export function Publisher({
           <strong>
             {j.platform} / {j.label}
           </strong>
-          <span>{j.mode}</span>
+          <span>
+            {j.mode} · {api ? "Official API" : "Manual browser"} {j.actor}
+          </span>
           <b>
             {s}
             {j.paused ? " • Paused" : ""}
@@ -559,11 +564,35 @@ export function Publisher({
           {j.body.format} · {j.body.privacy} · {j.body.audience} · {when(j.due)}{" "}
           {j.body.zone} {j.remote} {j.url}
         </p>
-        <div className="pub-preview">{joinPost(j.body, j.platform)}</div>
+        <div className="pub-preview">{joinPost(j.body, j.platform, true)}</div>
         {j.body.tags && <p>Tags · {j.body.tags}</p>}
         {j.body.cover && <p>Cover · {j.body.cover} ms</p>}
         {j.error && <p className="pub-alert">{j.error}</p>}
-        {r.total && (
+        {r.evidence && (
+          <p>
+            {r.evidence} · {when(j.updated)}
+          </p>
+        )}
+        {r.watch && s === "Waiting for User Review" && (
+          <p>
+            Watching browser process. Verify login and posting in the browser.
+          </p>
+        )}
+        {s === "Queued" && r.approved && (
+          <p>
+            Background transfer approved ·{" "}
+            {j.due ? when(j.due) : "Next available worker"}
+          </p>
+        )}
+        {([
+          "Processing Video",
+          "Preparing Upload",
+          "Publishing",
+          "Waiting for Network",
+          "Upload Stalled",
+        ].includes(s) ||
+          (s === "Uploading" && !r.total)) && <progress aria-label={s} />}
+        {s === "Uploading" && !!r.total && (
           <>
             <progress max={r.total} value={r.sent || 0} />
             <small>
@@ -580,9 +609,13 @@ export function Publisher({
             </small>
           </>
         )}
-        {r.retryIn && <p>Retry in {r.retryIn}s</p>}
+        {s === "Waiting for Network" && r.retryIn && (
+          <p>Retry in {r.retryIn}s</p>
+        )}
         <div className="pub-line">
-          <B onClick={() => copy(joinPost(j.body, j.platform))}>Copy post</B>
+          <B onClick={() => copy(joinPost(j.body, j.platform, true))}>
+            Copy post
+          </B>
           {button("Show file", "folder", { id: j.media })}
           <B
             onClick={() =>
@@ -622,7 +655,23 @@ export function Publisher({
               api ? "Review upload" : "Prepare in browser",
               api ? "upload" : "assist",
             )}
-          {s === "Processing Video" && act("Check processing", "status")}
+          {s === "Queued" &&
+            api &&
+            !j.paused &&
+            !r.approved &&
+            act("Approve background upload", "authorize")}
+          {api &&
+            j.remote &&
+            !!j.submitted &&
+            j.platform !== "Facebook" &&
+            ["Scheduled", "Verification Required"].includes(s) &&
+            act("Verify via API", "readback")}
+          {(s === "Processing Video" ||
+            (api &&
+              s === "Verification Required" &&
+              !!j.remote &&
+              !j.submitted)) &&
+            act("Check processing", "status")}
           {s === "Ready to Publish" && act("Review & publish", "publish")}
           {[
             "Uploading",
@@ -632,7 +681,7 @@ export function Publisher({
             "Waiting for Network",
             "Publishing",
           ].includes(s) && act("Stop locally", "cancel")}
-          {["Failed", "Cancelled", "Waiting for User Review"].includes(s) &&
+          {["Failed", "Cancelled"].includes(s) &&
             !j.remote &&
             op("Retry", "retry")}
           {[
@@ -646,6 +695,7 @@ export function Publisher({
             "Scheduled",
           ].includes(s) && op("Cancel job", "cancel")}
           {s === "Verification Required" &&
+            api &&
             j.platform === "YouTube" &&
             !j.remote &&
             act("Resume session", "resumeUpload")}
@@ -687,7 +737,10 @@ export function Publisher({
             {x}
           </B>
         ))}
-        <small>{records.jobs.length} saved • One transfer at a time</small>
+        <small>
+          {records.jobs.length} saved • Up to {records.workers || 1} concurrent
+          operations
+        </small>
       </div>
       {(notice || working) && (
         <div role="status" className="pub-alert">
@@ -979,7 +1032,7 @@ export function Publisher({
                   </small>
                   <div className="pub-line">
                     {button("Open Browser", "launch", { id: a.id })}
-                    {a.mode === "API" && (
+                    {a.remote && (
                       <>
                         {button("Verify", "verify", { id: a.id })}
                         {button("Reconnect", "reconnect", { id: a.id })}
@@ -993,12 +1046,23 @@ export function Publisher({
                 <summary>Add {site} account</summary>
                 {input("Account label", label, Label)}
                 {common}
+                {mode === "Smart" && (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={smartApi}
+                      onChange={(e) => SmartApi(e.target.checked)}
+                    />{" "}
+                    Connect official API for upload, text insertion and status
+                    checks. Uncheck for manual browser posting.
+                  </label>
+                )}
                 <small>
-                  {mode === "API"
+                  {mode === "API" || (mode === "Smart" && smartApi)
                     ? site === "YouTube"
                       ? "Select your Google Desktop OAuth client JSON."
                       : "Select a provisioned Meta credential JSON. Page or professional accounts only."
-                    : "Smart currently falls back to Assisted. Sign in and complete posting in the browser. Default uses your existing browser profile."}
+                    : "Sign in and complete posting manually. Default uses your existing browser. Chrome, Edge and Chromium isolate accounts."}
                 </small>
                 <B
                   disabled={!label.trim()}
@@ -1008,6 +1072,7 @@ export function Publisher({
                         platform: site,
                         label,
                         mode,
+                        api: mode === "Smart" && smartApi,
                         browser: pref.browser,
                       });
                       Selected((old) => [...old, id]);
@@ -1056,7 +1121,7 @@ export function Publisher({
               <div className="pub-preview">
                 {body.title}
                 {"\n"}
-                {joinPost(body, site)}
+                {joinPost(body, site, true)}
               </div>
               <small>
                 Review music and video permissions, account, audience and
@@ -1068,7 +1133,7 @@ export function Publisher({
             <B disabled={!!working} onClick={generate}>
               <Sparkles /> Generate AI Post
             </B>
-            <B onClick={() => copy(joinPost(body, site))}>Copy post</B>
+            <B onClick={() => copy(joinPost(body, site, true))}>Copy post</B>
             <B disabled={!!working} onClick={() => enqueue(true)}>
               Save draft
             </B>
@@ -1091,6 +1156,21 @@ export function Publisher({
               prefs({ language }),
             )}
             {input(
+              "Inactivity warning (10–3600 seconds)",
+              pref.warning,
+              (warning) => prefs({ warning }),
+              "number",
+            )}
+            {select(
+              "Maximum workers",
+              String(records.workers || 1),
+              ["1", "2", "3", "4"],
+              (v) =>
+                work("Updating limit", () =>
+                  call("workers", { count: Number(v) }),
+                ),
+            )}
+            {input(
               "Network timeout (60–7200 seconds)",
               pref.timeout,
               (timeout) => prefs({ timeout }),
@@ -1107,19 +1187,17 @@ export function Publisher({
             <input
               type="checkbox"
               checked={pref.notifications}
-              onChange={async (e) =>
-                prefs({
-                  notifications:
-                    e.target.checked &&
-                    (await Notification.requestPermission()) === "granted",
-                })
-              }
+              onChange={(e) => {
+                prefs({ notifications: e.target.checked });
+                if (e.target.checked) desktop("Publishing reminders enabled");
+              }}
             />{" "}
-            Desktop reminders when supported
+            Windows desktop reminders
           </label>
           <p>
             History stays local until removed. API connections are configured
-            per destination in Compose. One transfer runs at a time.
+            per destination in Compose. Workers share CPU and memory limits. One
+            operation per destination.
           </p>
           <div className="pub-line">
             <B

@@ -54,7 +54,12 @@ export type Job = Omit<Account, "browser"> & {
   created: number;
   url: string;
   attempts: number;
+  actor?: string;
+  submitted?: number;
   progress: {
+    approved?: boolean;
+    evidence?: string;
+    watch?: number;
     sent?: number;
     total?: number;
     eta?: number;
@@ -64,7 +69,12 @@ export type Job = Omit<Account, "browser"> & {
     retryIn?: number;
   };
 };
-export type Records = { accounts: Account[]; jobs: Job[]; exports: string[] };
+export type Records = {
+  workers?: number;
+  accounts: Account[];
+  jobs: Job[];
+  exports: string[];
+};
 export function tags(text: string, max: number) {
   const seen = new Set<string>();
   return (text.normalize("NFC").match(/[\p{L}\p{M}\p{N}_]+/gu) || [])
@@ -117,7 +127,7 @@ export function validate(c: Clip, b: Body, site: string) {
         c.seconds > 900 ||
         !(rate >= 23 && rate <= 60) ||
         c.width > 1920 ||
-        b.caption.length + b.hashtags.length + 2 > 2200 ||
+        joinPost(b, site, true).length > 2200 ||
         Number(b.cover) > c.seconds * 1000)
     )
       issues.push(
@@ -126,8 +136,12 @@ export function validate(c: Clip, b: Body, site: string) {
   }
   return issues;
 }
-export const joinPost = (b: Body, site: string) =>
-  [b.caption, site === "YouTube" ? b.description : "", b.hashtags]
+export const joinPost = (b: Body, site: string, includeDescription = false) =>
+  [
+    b.caption,
+    site === "YouTube" || includeDescription ? b.description : "",
+    b.hashtags,
+  ]
     .filter(Boolean)
     .join("\n\n");
 export function csv(rows: Job[]) {
@@ -150,6 +164,7 @@ export function csv(rows: Job[]) {
         "Hashtags",
         "Remote",
         "Reference",
+        "Verification",
         "Updated UTC",
         "Error",
       ],
@@ -163,6 +178,7 @@ export function csv(rows: Job[]) {
         j.body.hashtags,
         j.remote,
         j.url,
+        j.progress?.evidence,
         new Date(j.updated * 1000).toISOString(),
         j.error,
       ]),

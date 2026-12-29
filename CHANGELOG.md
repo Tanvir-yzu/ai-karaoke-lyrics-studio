@@ -1,3 +1,12 @@
+## 0.7.0 development · 2026-12-29
+
+- Added Smart official API connections alongside dedicated browser profiles and manual publishing.
+- Added native background dispatch for approved transfers, bounded concurrency, inactivity settings, processing checks across restarts, browser exit warnings and Windows notifications.
+- Added readiness checks for every submission, independent YouTube and Instagram result checks, evidence labels and stronger duplicate protection after interruption.
+- Added local protocol, queue, Unicode, browser and UI regressions. Live publishing and clean installation remain unverified.
+
+---
+
 ## 0.6.0 • Social Media Publisher evaluation build
 
 Added export routing, video inspection and conversion, text generation and templates, browser assistance, optional API workflows, local reminders, queue recovery and history. The Windows package adds Playwright 1.66.1 and greenlet 3.5.6. SQLite advances from schema 3 to 4. Back up before opening the new build. See [verification status](IMPLEMENTATION_STATUS.md).

@@ -1,3 +1,26 @@
+## 0.7.0 Windows development build · 2026-12-29
+
+All 125 previous default tests and 12 additional tests passed. No live platform tests were authorized or run.
+
+| Check | Local evidence |
+|---|---|
+| npm.cmd test | 44 passed in 10 files. The new preview test checks Unicode and history evidence. |
+| venv/Scripts/python.exe -X utf8 -m pytest ai-engine tests -q | 69 passed. Simulated six-hour resumable upload, interrupted transfer, Unicode request content, expired session, readiness gates on three platforms, wrong-owner read-back and isolated directories. |
+| cargo test --manifest-path src-tauri/Cargo.toml | 24 passed, four ignored for network, private data or paid access. Includes on-disk queue recovery, confirmation gates, duplicate suppression, rescheduling and simulated process exit. |
+| Static checks and build | TypeScript, ESLint, Ruff, rustfmt and Clippy with warnings denied passed. Vite verified 230 font references and warned about chunk size. |
+| node tests/publisher-ui.mjs and node tests/sync.mjs | Local Chrome IPC fixture checked publisher tabs, layout, Unicode preview, indeterminate processing and absence of early publication controls. All 60 encoded synchronization frames matched. |
+| Staged Python with -I -B -X utf8 tests/browser_profiles.py | Chrome and Edge temporary profile separation, local storage persistence after reopening and multilingual textarea passed on a routed local page. |
+
+During packaging Vitest discovered two third-party example specs in the Tauri target directory. Excluded generated build output and reran all project tests. Corrected PowerShell encoding in newly added fixtures and reran with actual Bengali, Chinese, Hindi and emoji text. Rebuilt after tightening pre-submission failure recovery.
+
+The initial unfiltered bundle failed the manifest check because worker.py appeared twice. Rebuilt using scripts/stage-release.py and the filtered .local/staged.json overlay. Verified identical SHA-256 values for all 3,232 runtime files across two staging passes. The filtered Python 3.12.10 runtime with Playwright 1.66.1 passed the Chrome and Edge local file selection and Unicode form checks. An unconnected Smart verification request was rejected locally.
+
+Final unsigned NSIS output is src-tauri/target/release/bundle/nsis/KaraFlow_0.7.0_x64-setup.exe, 373,077,203 bytes. SHA-256 is 2d9091f310fabab84d5c63f712b8ae3f50209bc4d64816cb2e0b61a42f1c7594. tests/check_installer.py passed manifest exclusions, required resources, source comparisons, isolated downloader status, browser diagnostics, executable header and payload CRC.
+
+No authenticated service, paid generation, video transfer, public post, scheduled release or provider identity was verified. Protocol fixtures do not prove platform acceptance. Windows toast delivery, real browser crash detection, foreground and background concurrent transfers under load, forced app termination during live transfer, managed Chromium download, clean installation, upgrade, uninstall and signing remain unverified.
+
+---
+
 ## 0.6.0 • Windows developer host
 
 - 43 Vitest tests across 10 files, 61 Python tests and 21 Rust tests passed. Four Rust tests were intentionally skipped for live network, billing or private-data requirements. TypeScript, ESLint, Ruff on the engine and Clippy with warnings denied passed. Vite issued a chunk size warning.

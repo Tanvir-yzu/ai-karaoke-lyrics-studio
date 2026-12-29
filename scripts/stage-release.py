@@ -37,15 +37,18 @@ for directory in ("bin", "engine", "python"):
                 ".key",
                 ".pfx",
                 ".sqlite",
+                ".dpapi",
+                ".pending",
                 ".env",
             }
-            or src.name in {"model.bin", "pytorch_model.bin"}
+            or "profiles" in {part.lower() for part in rel.parts}
+            or src.name in {"model.bin", "pytorch_model.bin", "Cookies", "Login Data"}
         ) and (
             rel.as_posix() != "python/packages/pip/_vendor/certifi/cacert.pem"
             or b"PRIVATE KEY" in src.read_bytes()
         ):
             raise ValueError("Unexpected private or model asset in resources")
-        if rel.as_posix() in {"engine/social.py", "engine/worker.py"}:
+        if rel.parent == Path("engine") and src.suffix.lower() == ".py":
             continue  # supplied by the current ai-engine wildcard
         size = src.stat().st_size
         if (

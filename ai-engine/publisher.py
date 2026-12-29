@@ -147,10 +147,16 @@ def google_upload(p, token, path, body):
                 event("Uploading", sent=offset, total=total, confirmed=True)
 
 
+def meta_text(body):
+    return "\n\n".join(
+        filter(None, [body["caption"], body.get("description"), body["hashtags"]])
+    )
+
+
 def meta_upload(p, token, path, body):
     site = p["account"]["platform"]
     actor = p["account"]["remote"]
-    text = "\n\n".join(filter(None, [body["caption"], body["hashtags"]]))
+    text = meta_text(body)
     require(
         body["privacy"] == "public",
         "Meta API publishing here requires public visibility",
@@ -196,7 +202,9 @@ def status(site, remote, token, actor):
             YT + "/videos?part=status,snippet,processingDetails&id=" + remote, token
         )["items"]
         require(
-            items and items[0]["snippet"]["channelId"] == actor,
+            len(items) == 1
+            and items[0].get("id") == remote
+            and items[0]["snippet"]["channelId"] == actor,
             "Verify the uploaded channel and video",
         )
         data = items[0]
@@ -206,7 +214,8 @@ def status(site, remote, token, actor):
         )
         if (
             value == "processed"
-            or data.get("processingDetails", {}).get("processingStatus") == "succeeded"
+            and data.get("processingDetails", {}).get("processingStatus", "succeeded")
+            == "succeeded"
         ):
             return "Ready to Publish"
     elif site == "Instagram":
@@ -223,7 +232,7 @@ def status(site, remote, token, actor):
             phase != "error" and data.get("video_status") != "error",
             "Facebook upload failed",
         )
-        if phase == "complete" or data.get("video_status") == "ready":
+        if data.get("video_status") == "ready":
             return "Ready to Publish"
     return "Processing Video"
 
@@ -233,11 +242,16 @@ def publish(p, token, remote, body):
     actor = p["account"]["remote"]
     due = p["job"].get("due")
     scheduled = bool(due and due > time.time())
+    try:
+        ready = status(site, remote, token, actor) == "Ready to Publish"
+    except (Issue, OSError, http.client.HTTPException) as exc:
+        raise Issue("Before submission: verify video processing and account.") from exc
+    require(ready, "Before submission: verify video processing first")
+    require(
+        not p.get("scheduled") or due > time.time(),
+        "Before submission: schedule elapsed. Review again",
+    )
     if site == "YouTube":
-        require(
-            status(site, remote, token, actor) == "Ready to Publish",
-            "Verify video processing first",
-        )
         privacy = body["privacy"]
         require(privacy in ("private", "unlisted", "public"), "Invalid YouTube privacy")
         change = {
@@ -272,7 +286,13 @@ def publish(p, token, remote, body):
             "Verify YouTube visibility in Studio",
         )
         if scheduled:
-            require(result["status"].get("publishAt"), "Verify native schedule")
+            require(
+                datetime.datetime.fromisoformat(
+                    result["status"]["publishAt"]
+                ).timestamp()
+                == due,
+                "Verify native schedule",
+            )
         return {"stage": "Scheduled" if scheduled else "Published", "remote": remote}
     require(body["privacy"] == "public", "Check public sharing")
     if site == "Facebook":
@@ -280,7 +300,7 @@ def publish(p, token, remote, body):
             "upload_phase": "finish",
             "video_id": remote,
             "video_state": "SCHEDULED" if scheduled else "PUBLISHED",
-            "description": body["caption"] + "\n" + body["hashtags"],
+            "description": meta_text(body),
             "title": body["title"],
         }
         if scheduled:
@@ -302,6 +322,40 @@ def publish(p, token, remote, body):
         )[2]["id"]
     )
     return {"stage": "Published", "remote": published}
+
+
+def verify_result(site, remote, token, actor, body):
+    remote = video_id(remote)
+    if site == "YouTube":
+        rows = get(YT + "/videos?part=status,snippet&id=" + remote, token)["items"]
+        require(len(rows) == 1, "Check video in Studio")
+        item = rows[0]
+        require(
+            item["id"] == remote
+            and item["snippet"]["channelId"] == actor
+            and item["status"]["uploadStatus"] == "processed"
+            and item["status"]["privacyStatus"] == body["privacy"]
+            and not item["status"].get("publishAt"),
+            "Verify channel and visibility",
+        )
+        url = "https://www.youtube.com/watch?v=" + remote
+    elif site == "Instagram":
+        item = get(f"{GRAPH}/{remote}?fields=id,owner,permalink", token)
+        url = item["permalink"]
+        require(
+            item["id"] == remote
+            and item["owner"]["id"] == actor
+            and url.startswith("https://www.instagram.com/"),
+            "Verify Instagram post",
+        )
+    else:
+        raise Issue("Check the live Page post manually")
+    return {
+        "stage": "Published",
+        "remote": remote,
+        "url": url,
+        "evidence": "API read-back",
+    }
 
 
 def validate_media(site, m, b):
@@ -329,7 +383,7 @@ def validate_media(site, m, b):
             and 3 <= t <= 900
             and m["bytes"] <= 300000000
             and w <= 1920
-            and len(b["caption"]) + len(b["hashtags"]) + 2 <= 2200
+            and len(meta_text(b)) <= 2200
             and 0 <= int(b.get("cover") or 0) <= t * 1000,
             "Review Instagram Reel requirements",
         )
@@ -372,16 +426,38 @@ def run(method, p):
     if method == "disconnect":
         vault(account["id"], remove=True)
         return {}
-    require(method in ("upload", "status", "publish", "verify"), "Unsupported command")
+    require(
+        method in ("upload", "status", "publish", "verify", "readback"),
+        "Unsupported command",
+    )
+    require(
+        account.get("mode") != "Assisted"
+        and not (account.get("mode") == "Smart" and not account.get("remote")),
+        "Connect an official API account first",
+    )
     if method == "upload":
         validate_media(site, p["media"], p["job"]["body"])
-    token, label = authenticate(account)
+    try:
+        token, label = authenticate(account)
+    except (Issue, OSError, http.client.HTTPException) as exc:
+        if method == "publish":
+            raise Issue(
+                "Before submission: Login Required or connection unavailable. Verify the account."
+            ) from exc
+        raise
     if method == "verify":
         return {"label": label}
     job = p["job"]
     body = job["body"]
+    if method == "readback":
+        return verify_result(site, job["remote"], token, account["remote"], body)
     if method == "publish":
-        return publish(p, token, video_id(job["remote"]), body)
+        result = publish(p, token, video_id(job["remote"]), body)
+        if result["stage"] == "Published":
+            # Keep the returned ID even when the subsequent read fails.
+            event("Publishing", remote=result["remote"])
+            return verify_result(site, result["remote"], token, account["remote"], body)
+        return result
     if method == "upload":
         path = Path(p["file"])
         event("Uploading", sent=0, total=path.stat().st_size)
@@ -391,7 +467,7 @@ def run(method, p):
         event("Processing Video", remote=remote)
     else:
         remote = video_id(job["remote"])
-    for i in range(5):
+    for i in range(1 if p.get("single") else 5):
         if i:
             time.sleep(60 if site == "Instagram" else 5)
         state = status(site, remote, token, account["remote"])

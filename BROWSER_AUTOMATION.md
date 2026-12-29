@@ -1,9 +1,15 @@
-# Browser publishing
+# Smart publishing in 0.7.0
 
-1. Choose an MP4, then a platform. Add a label and select Assisted. Default opens the existing system browser. Chrome, Edge and managed Chromium use separate persistent profile folders under the current user's publisher directory.
-2. Use Open Browser to sign in on the official site. Check the active channel, Page or profile every time. Passwords, two-factor codes and challenges stay in the browser. Labels are local and do not establish identity.
-3. Select the account and prepare the upload. In Queue, copy the post and use Show file. Prepare in browser opens the official site after native confirmation. Select the video yourself, check audience, cover and visibility, then submit there.
-4. Verify the actual post, enter its link or ID and confirm. Manual confirmation is identified in history. Only verified platform-host HTTPS links are offered to the system browser through the host allowlist. A user-supplied ID or link is a user attestation.
+Choose a video, destination and account in Social Media Publisher. Existing Smart accounts without an API identity retain manual posting. Add a new Smart account to opt into official API publishing.
 
-Smart falls back to Assisted. No remote DOM automation, cookie access, automatic login detection, CAPTCHA handling, auto-fill, platform progress scraping or automated browser posting is enabled. No authorization for these actions was established. See [YouTube terms](https://www.youtube.com/static?template=terms). Playwright runs a disposable local diagnostics page. Disconnect leaves browser sessions and profile files in place. Sign out on the site separately.
+| Route | What KaraFlow does | What you control |
+|---|---|---|
+| Smart with official API checked, or API | Verifies the connected identity, reads the selected MP4, inserts reviewed metadata, monitors processing and checks readiness again at submission | Connect using [API setup](SOCIAL_MEDIA_API.md), approve a transfer and separately approve publication |
+| Smart without a grant, or Assisted | Opens YouTube Studio, Facebook Reels creation or Instagram. Tracks the launched process for dedicated queue windows | Sign in, confirm identity, select the video, paste Copy post, wait for platform readiness and review before posting |
+| System default | Opens the Windows HTTPS handler using its ordinary profile | Check account and session manually |
 
+Chrome, Edge and managed Chromium each have a dedicated per-account directory. Open Browser to sign in or sign out. Keep passwords, MFA and challenges inside the official site. Disconnect leaves browser data in place. Check site reopens the destination after a crash. A process can exit after handing off to an existing browser, so the alert asks for review. Process health cannot establish login or publication. A restart clears stale watches.
+
+No explicit remote form automation permission was established for these destinations. Playwright tests only an in-memory local file picker and multilingual textarea. No remote DOM access, automatic login detection, cookie reading, challenge handling or browser submission is enabled. Review [YouTube terms](https://www.youtube.com/static?template=terms), [Facebook terms](https://www.facebook.com/terms.php) and [Instagram terms](https://help.instagram.com/581066165581870) before deployment. Platform navigation can change.
+
+For manual history, check the live post and account, enter the reference and confirm. User verified records are attestations. API read-back records require a separate provider lookup. See [queue recovery](PUBLISHING_QUEUE.md).

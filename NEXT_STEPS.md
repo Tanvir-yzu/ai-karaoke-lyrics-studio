@@ -1,3 +1,9 @@
+## 0.7.0 release gates
+
+With explicit approval for each external test, validate the API and browser matrix below, including actual readiness signals, token expiry, quota errors, slow networks and provider-specific evidence. Verify Windows notification delivery, simultaneous approved jobs under memory pressure, forced browser termination, abrupt app restart, clean installation and upgraded profiles. Keep unsupported browser actions manual. Sign and repeat installer qualification before distribution.
+
+---
+
 ## 0.6 publishing verification plan
 
 1. Run the signed candidate in a clean Windows 11 VM, then test upgrade from schema 3, backups, dependency repair and uninstall with project retention.

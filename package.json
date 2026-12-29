@@ -1,13 +1,13 @@
 {
   "name": "karaflow",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --port 1420 --strictPort",
     "build": "tsc --noEmit && vite build && node tests/build-fonts.mjs",
     "tauri": "tauri",
-    "test": "vitest run --exclude **/.local/**",
+    "test": "vitest run --exclude **/.local/** --exclude **/src-tauri/target/**",
     "lint": "eslint src"
   },
   "dependencies": {

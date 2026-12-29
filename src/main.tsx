@@ -1271,7 +1271,7 @@ function Studio() {
           src="/karaflow.png"
           alt="KaraFlow AI Karaoke Lyrics Studio"
         />
-        <h3>KaraFlow · 0.6.0</h3>
+        <h3>KaraFlow · 0.7.0</h3>
         <p>
           Windows development build. Faster-Whisper, WhisperX, Pypinyin and
           FFmpeg run locally. Translation requires a provider account.
@@ -1284,7 +1284,7 @@ function Studio() {
       <header data-tauri-drag-region>
         <div className="brand" data-tauri-drag-region>
           <img src="/karaflow-icon.png" alt="" draggable={false} />
-          KaraFlow <small>v0.6.0 dev</small>
+          KaraFlow <small>v0.7.0 dev</small>
         </div>
         <label className="projectName">
           Project{" "}

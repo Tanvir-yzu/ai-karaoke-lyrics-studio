@@ -1,3 +1,11 @@
+## 0.7.0 routes
+
+Smart with Connect official API selected uses the account flows below. Media and metadata are sent only after transfer approval. Meta text combines caption, description and hashtags. Upload completion alone cannot enable Facebook submission. The client waits for video ready, Instagram FINISHED or YouTube processed with no contradictory processing state. Unsupported or unavailable signals can leave a job pending. Check directly on the platform.
+
+After approval, YouTube and Instagram need a fresh read of the result for API-verified history. Scheduled YouTube releases can be checked when due. Facebook needs manual verification. No live acceptance or availability of a given Graph version, endpoint, field or permission has been established.
+
+---
+
 # Official API setup and limits
 
 API mode requires your own authorized account and developer configuration. Choose a native JSON file from Add account. Protect the source file independently. Verify checks the remote identity. Reconnect requires the same identity. Revoke remote grants at the provider when needed.

@@ -1,3 +1,11 @@
+## 0.7.0 publishing controls
+
+A background grant applies to one saved API job. It permits transfer and read-only processing checks after restart. Rescheduling clears it. A new native decision gates publication or scheduling. The dispatcher cannot invoke final submission. Jobs retain the connected actor ID and file digest. The worker verifies identity before API operations and checks readiness immediately before submission. Uncertain writes are never automatically replayed. Success and evidence are stored together in SQLite.
+
+Keep the workspace private. Queue approvals, captions, paths, account labels and verification references are readable SQLite data, with no defense against local tampering by the same Windows user. Windows notifications are opt-in and may reveal account labels on the lock screen. Protect history exports. Existing API secrets and YouTube session URLs use DPAPI. Disconnect does not erase browser profiles. Dedicated browser launches use UUID directories and reject symlinks and junctions at profile creation. Default browser uses the existing Windows association. No password or cookie inspection is used.
+
+---
+
 ## 0.6 publishing boundary
 
 Native dialogs gate API charges, media transfers, final publication, optional browser downloads and local history removal. The publisher uses an isolated Python process, allowlisted HTTPS API hosts, PKCE and state for the Google loopback flow, and Windows user DPAPI for tokens and resumable session URLs. A changed file digest blocks transfer. Credentials are excluded from queue rows and exports. Browser session data remains under browser control.

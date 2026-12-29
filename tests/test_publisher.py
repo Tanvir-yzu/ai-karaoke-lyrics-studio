@@ -195,3 +195,116 @@ def test_processing_timeout_is_not_success(monkeypatch):
     )
     assert response == {"stage": "Processing Video", "remote": "456"}
     assert checks == [60] * 4
+
+
+@pytest.mark.parametrize("site", ["YouTube", "Instagram", "Facebook"])
+def test_publication_rechecks_readiness(monkeypatch, site):
+    monkeypatch.setattr(pub, "status", lambda *_: "Processing Video")
+    monkeypatch.setattr(pub, "request", lambda *_: pytest.fail("premature publication"))
+    with pytest.raises(browser.Issue, match="processing"):
+        pub.publish(
+            {"account": {"platform": site, "remote": "a"}, "job": {}},
+            "",
+            "id",
+            {"privacy": "public"},
+        )
+
+
+def test_slow_transfer_and_unicode(monkeypatch, tmp_path):
+    path = tmp_path / "fixture"
+    path.write_bytes(b"x" * (8 * 1024 * 1024 + 1))
+    ticks = [0]
+    reports = []
+    monkeypatch.setattr(pub.time, "monotonic", lambda: ticks[0])
+    monkeypatch.setattr(auth, "event", lambda stage, **fields: reports.append(fields))
+    monkeypatch.setattr(pub, "vault", lambda *a, **k: None)
+
+    def request(method, url, token, data, headers, **kwargs):
+        if method == "POST":
+            assert data["snippet"]["description"] == "শুভ সকাল 🎵\n\n練習\n\n#गीत"
+            return (
+                200,
+                {
+                    "location": "https://www.googleapis.com/upload/youtube/v3/videos?test=1"
+                },
+                {},
+            )
+        ticks[0] += 10800
+        if ticks[0] == 10800:
+            return 308, {"range": "bytes=0-8388607"}, {}
+        return 201, {}, {"id": "video"}
+
+    monkeypatch.setattr(pub, "request", request)
+    body = {
+        "title": "曲",
+        "caption": "শুভ সকাল 🎵",
+        "description": "練習",
+        "hashtags": "#गीत",
+        "tags": "",
+        "audience": "For kids",
+    }
+    assert (
+        pub.google_upload(
+            {"job": {"id": "x", "digest": "hash"}, "timeout": 900, "retry": 0},
+            "",
+            path,
+            body,
+        )
+        == "video"
+    )
+    assert [r["elapsed"] for r in reports] == [10800, 21600]
+    assert all(r["confirmed"] for r in reports)
+
+
+def test_facebook_completed_transfer_is_not_readiness(monkeypatch):
+    monkeypatch.setattr(
+        pub,
+        "get",
+        lambda *_: {
+            "status": {
+                "uploading_phase": {"status": "complete"},
+                "video_status": "processing",
+            }
+        },
+    )
+    assert pub.status("Facebook", "video", "", "page") == "Processing Video"
+
+
+def test_readback_rejects_wrong_account(monkeypatch):
+    item = {
+        "id": "post",
+        "owner": {"id": "123"},
+        "permalink": "https://www.instagram.com/reel/test/",
+    }
+    monkeypatch.setattr(pub, "get", lambda *_: item)
+    with pytest.raises(browser.Issue):
+        pub.verify_result("Instagram", "post", "", "456", {})
+    assert (
+        pub.verify_result("Instagram", "post", "", "123", {})["evidence"]
+        == "API read-back"
+    )
+
+
+def test_smart_without_grant_never_uses_api(monkeypatch):
+    monkeypatch.setattr(pub, "authenticate", lambda *_: pytest.fail("unapproved API"))
+    with pytest.raises(browser.Issue, match="official API"):
+        pub.run(
+            "upload",
+            {"account": {"mode": "Smart", "platform": "YouTube", "remote": ""}},
+        )
+    with pytest.raises(browser.Issue, match="Unsupported"):
+        pub.run("autofill", {"account": {"platform": "Instagram"}})
+
+
+def test_browser_profile_isolation(tmp_path, monkeypatch):
+    monkeypatch.setattr(browser, "ROOT", tmp_path)
+    account = {"id": str(uuid.uuid4()), "browser": "Chrome"}
+    first = browser.profile(account)
+    assert browser.profile(account) == first
+    assert first != browser.profile({**account, "id": str(uuid.uuid4())})
+    for name in ("Edge", "Chromium"):
+        assert first != browser.profile({**account, "browser": name})
+    with pytest.raises(ValueError):
+        browser.profile({**account, "id": "../unsafe"})
+    with pytest.raises(browser.Issue):
+        browser.profile({**account, "browser": "Default"})

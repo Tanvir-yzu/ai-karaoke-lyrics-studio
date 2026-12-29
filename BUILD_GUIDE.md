@@ -24,7 +24,17 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 .\scripts\package.ps1
 ```
 
-The package script stages the embeddable Python interpreter, pinned core packages, pip, optional installation manifests, Demucs wheel, tokenizer data, fonts' license files and FFmpeg binaries under .local/resources. Use a fresh staging directory for release. Tauri bundles resources using src-tauri/installer.conf.json. Running the CLI without this overlay omits runtime dependencies. To build WiX after staging, run npx.cmd tauri bundle --config src-tauri/installer.conf.json --bundles msi.
+The package script stages the embeddable Python interpreter, pinned core packages, pip, optional installation manifests, Demucs wheel, tokenizer data, fonts' license files and FFmpeg binaries under .local/resources. Use a fresh staging directory for release. The installer configuration is a template. Use the generated .local/staged.json overlay for release builds to exclude caches, duplicate worker sources and private data. Running without the overlay omits runtime dependencies.
+
+To reuse a provisioned runtime after source changes, run the following from the repository root.
+
+```powershell
+venv/Scripts/python.exe scripts/stage-release.py
+npx.cmd tauri build --config .local/staged.json --bundles nsis
+venv/Scripts/python.exe -X utf8 tests/check_installer.py
+```
+
+For WiX after staging, run npx.cmd tauri bundle --config .local/staged.json --bundles msi.
 
 ## Native test
 

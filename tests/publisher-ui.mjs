@@ -50,7 +50,32 @@ try {
       transformCallback: () => 1,
       invoke: async (cmd, payload) => {
         if (cmd === "publisher" && payload.action === "list")
-          return { accounts: [], exports: [], jobs: [] };
+          return {
+            accounts: [],
+            exports: [],
+            jobs: [
+              {
+                id: "fixture",
+                account: "test",
+                platform: "Instagram",
+                mode: "Smart",
+                actor: "123",
+                label: "Fixture",
+                state: "Processing Video",
+                progress: {},
+                body: {
+                  title: "Test",
+                  caption: "練習",
+                  description: "গান",
+                  hashtags: "#歌",
+                },
+                updated: 1,
+                path: "local",
+                thumb: "",
+                remote: "video",
+              },
+            ],
+          };
         if (cmd.startsWith("plugin:event")) return 1;
         throw Error("Unexpected IPC request: " + cmd);
       },
@@ -83,11 +108,13 @@ try {
         els.some((el) => el.value === "#Karaoke #English #Instagram"),
       ),
   );
-  for (const tab of ["Queue", "History", "Settings", "Compose"])
-    await click(tab);
+  await click("Queue");
+  assert.equal(await page.locator("progress:not([value])").count(), 1);
+  assert.equal(await page.getByText("Review & publish").count(), 0);
+  assert.ok((await page.locator(".pub-preview").textContent()).includes("গান"));
+  for (const tab of ["History", "Settings", "Compose"]) await click(tab);
   assert.deepEqual(errors, []);
   console.log("Publisher layout, hashtags and tabs passed in local Chrome");
 } finally {
   await browser.close();
 }
-

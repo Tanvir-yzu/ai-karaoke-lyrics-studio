@@ -2,8 +2,9 @@ use super::*;
 use publish_queue::{self as q, field, uuid};
 use sha2::{Digest, Sha256};
 static SLOT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-type Stop = (String, tokio::sync::oneshot::Sender<()>);
-static STOP: Mutex<Option<Stop>> = Mutex::new(None);
+mod background;
+pub use background::start;
+use background::{reserve, ACTIVE};
 fn db(s: &Studio) -> R<std::sync::MutexGuard<'_, Connection>> {
     s.db.lock().map_err(err)
 }
@@ -93,9 +94,7 @@ async fn register(s: &Studio, app: &AppHandle, path: PathBuf) -> R<V> {
 }
 fn progress(s: &Studio, key: &str, p: &V) -> R<()> {
     let db = db(s)?;
-    q::transition(&db, key, field(p, "stage")?, "")?;
-    db.execute("UPDATE publish_jobs SET remote=coalesce(?,remote),progress=json_patch(progress,?),updated=unixepoch() WHERE id=?",params![p["remote"].as_str(),p.to_string(),key]).map_err(err)?;
-    Ok(())
+    q::update(&db, key, field(p, "stage")?, "", p)
 }
 async fn rpc(s: &Studio, app: &AppHandle, method: &str, p: V) -> R<V> {
     let base = if cfg!(debug_assertions) {
@@ -160,7 +159,12 @@ async fn rpc(s: &Studio, app: &AppHandle, method: &str, p: V) -> R<V> {
         .map_err(err)?;
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
     loop {
-        let line = match tokio::time::timeout(Duration::from_secs(90), lines.next_line()).await {
+        let line = match tokio::time::timeout(
+            Duration::from_secs(p["warning"].as_u64().unwrap_or(90).clamp(10, 3600)),
+            lines.next_line(),
+        )
+        .await
+        {
             Ok(r) => r
                 .map_err(err)?
                 .ok_or("Publishing worker stopped. Check dependencies.")?,
@@ -171,7 +175,7 @@ async fn rpc(s: &Studio, app: &AppHandle, method: &str, p: V) -> R<V> {
                         &*db(s)?,
                         key,
                         "Upload Stalled",
-                        "No progress report for 90 seconds. Waiting for server.",
+                        "No recent progress report. Waiting for server.",
                     )?;
                 }
                 continue;
@@ -201,12 +205,21 @@ async fn rpc(s: &Studio, app: &AppHandle, method: &str, p: V) -> R<V> {
         }
     }
 }
-async fn execute(s: &Studio, app: &AppHandle, action: &str, data: &V) -> R<V> {
+async fn execute(
+    s: &Studio,
+    app: &AppHandle,
+    action: &str,
+    data: &V,
+    rx: tokio::sync::oneshot::Receiver<()>,
+) -> R<V> {
     let key = uuid(data, "id")?;
     let j = q::job(&*db(s)?, &key)?;
     let a = q::account(&*db(s)?, field(&j, "account")?)?;
     let state = field(&j, "state")?;
-    let api = a["mode"] == "API";
+    let api = a["mode"] == "API" || (a["mode"] == "Smart" && a["remote"] != "");
+    if j["actor"] != a["remote"] || j["platform"] != a["platform"] || j["mode"] != a["mode"] {
+        return Err("Destination changed".into());
+    }
     if j["paused"] == 1 {
         return Err("Resume the queue entry first".into());
     }
@@ -237,27 +250,57 @@ async fn execute(s: &Studio, app: &AppHandle, action: &str, data: &V) -> R<V> {
             return Err("Enter the post ID or link".into());
         }
         approve(format!("I checked the live post on the correct account and confirm it was published.\n{target}\n{remote}")).await?;
-        let mut conn = db(s)?;
-        let tx = conn.transaction().map_err(err)?;
-        tx.execute(
-            "UPDATE publish_jobs SET url=? WHERE id=?",
-            params![remote, key],
-        )
-        .map_err(err)?;
-        tx.commit().map_err(err)?;
-        q::transition(&conn, &key, "Published", "User verified")?;
+        q::update(
+            &*db(s)?,
+            &key,
+            "Published",
+            "",
+            &json!({"url":remote,"evidence":"User verified","watch":null}),
+        )?;
         return Ok(V::Null);
     }
+    if action == "authorize" && state == "Queued" && api {
+        approve(format!("Allow one background transfer and processing checks while KaraFlow runs, including after restart? Starts when due or as resources permit. Publication needs separate approval.\n{target}\n{}\n{}\n{}\nI approve this media and metadata.",b["caption"],b["description"],b["hashtags"])).await?;
+        q::authorize(&*db(s)?, &key, data)?;
+        return Ok(V::Null);
+    }
+    let background = action == "drain";
     let resume = action == "resumeUpload"
         && state == "Verification Required"
         && j["platform"] == "YouTube"
         && j["remote"] == "";
     let method = match action {
+        "drain"
+            if api
+                && state == "Queued"
+                && j["progress"]["approved"] == true
+                && j["due"].as_i64().is_none_or(|t| t <= q::now()) =>
+        {
+            "upload"
+        }
+        "drain" if api && state == "Processing Video" && j["progress"]["monitor"] == 1 => "status",
+        "readback"
+            if api
+                && matches!(state, "Verification Required" | "Scheduled")
+                && j["remote"] != ""
+                && q::submitted(&*db(s)?, &key)?
+                && j["platform"] != "Facebook" =>
+        {
+            "readback"
+        }
         "resumeUpload" if resume && api => "upload",
         "upload" if api && state == "Queued" => "upload",
         "assist" if !api && state == "Queued" => "launch",
         "publish" if api && state == "Ready to Publish" => "publish",
-        "status" if api && state == "Processing Video" => "status",
+        "status"
+            if api
+                && (state == "Processing Video"
+                    || (state == "Verification Required"
+                        && j["remote"] != ""
+                        && !q::submitted(&*db(s)?, &key)?)) =>
+        {
+            "status"
+        }
         _ => return Err("Review the current queue state".into()),
     };
     use std::os::windows::fs::OpenOptionsExt;
@@ -272,12 +315,15 @@ async fn execute(s: &Studio, app: &AppHandle, action: &str, data: &V) -> R<V> {
     } else {
         None
     };
+    let scheduled = j["due"].as_i64().is_some_and(|t| t > q::now());
     let initial = match method {
         "launch" | "upload" => {
             if method == "upload" && (media["video"] != "h264" || media["audio"] != "aac") {
                 return Err("Convert to H.264 / AAC first".into());
             }
-            approve(format!("{}\n{target}\nI have reviewed the content and have permission to share this media.",if api{"Transfer media and metadata to this account for processing?"}else{"Open the official site for manual posting? Check the signed-in account."})).await?;
+            if !background {
+                approve(format!("{}\n{target}\nI have reviewed the content and have permission to share this media.",if api{"Transfer media and metadata to this account and monitor processing, including after restart?"}else{"Open the official site for manual posting? Check the signed-in account."})).await?;
+            }
             if digest(path.clone()).await? != j["digest"] {
                 return Err("Video changed. Re-import before sharing.".into());
             }
@@ -289,36 +335,72 @@ async fn execute(s: &Studio, app: &AppHandle, action: &str, data: &V) -> R<V> {
             }
         }
         "publish" => {
+            if scheduled {
+                let delay = j["due"].as_i64().unwrap_or_default() - q::now();
+                if j["platform"] == "Instagram" || b["privacy"] != "public" {
+                    return Err("Wait for the reminder time before approving this post.".into());
+                }
+                if j["platform"] == "Facebook" && !(601..29 * 86400).contains(&delay) {
+                    return Err(
+                        "Review the Page scheduling window or wait for the reminder.".into(),
+                    );
+                }
+            }
             approve(format!("Apply visibility or publish now? A future approved schedule can go live without further prompts.\n{target}\n{}\n{}\n{}\nI confirm rights and approve this exact post.",b["caption"],b["description"],b["hashtags"])).await?;
             "Publishing"
         }
+        "readback" => state,
         _ => "Processing Video",
     };
     q::transition(&*db(s)?, &key, initial, "")?;
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    *STOP.lock().map_err(err)? = Some((key.clone(), tx));
-    let payload = json!({"media":media,"job":j,"account":a,"file":path,"resume":resume,"timeout":data["timeout"].as_u64().unwrap_or(900).clamp(60,7200),"retry":data["retry"].as_u64().unwrap_or(3).min(6)});
+    let data = if background { &j["progress"] } else { data };
+    if matches!(method, "status" | "upload") {
+        db(s)?.execute("UPDATE publish_jobs SET progress=json_set(progress,'$.monitor',1,'$.poll',unixepoch()+60) WHERE id=?",[&key]).map_err(err)?;
+    }
+    let payload = json!({"media":media,"job":j,"account":a,"file":path,"resume":resume,"scheduled":scheduled,"single":true,"warning":data["warning"],"timeout":data["timeout"].as_u64().unwrap_or(900).clamp(60,7200),"retry":data["retry"].as_u64().unwrap_or(3).min(6)});
     let outcome = tokio::select! {value=rpc(s,app,method,payload)=>value,_=rx=>Err("Stopped locally. Check the platform for uploaded data.".into())};
-    STOP.lock().map_err(err)?.take();
+
     match outcome {
         Ok(result) => {
             if api {
                 progress(s, &key, &result)?;
-                let _ = app.emit("publisher-notice", &result["stage"]);
+                if result["stage"] != "Processing Video" {
+                    let _ = app.emit("publisher-notice", &result["stage"]);
+                }
             } else {
-                q::transition(&*db(s)?, &key, "Waiting for User Review", "")?;
+                q::transition(
+                    &*db(s)?,
+                    &key,
+                    "Waiting for User Review",
+                    "Check the signed-in account in the browser.",
+                )?;
+                if let Some(pid) = result["pid"].as_u64() {
+                    background::watch(app.clone(), key, pid as u32)?;
+                }
             }
             Ok(result)
         }
         Err(e) => {
             let current = q::job(&*db(s)?, &key)?;
-            let next = if !api || current["state"] == "Preparing Upload" {
+            let next = if method == "publish" && e.starts_with("Before submission:") {
+                "Processing Video"
+            } else if resume && current["state"] == "Preparing Upload" {
+                "Verification Required"
+            } else if method == "readback" {
+                state
+            } else if !api || current["state"] == "Preparing Upload" {
                 "Failed"
-            } else if method == "status" {
+            } else if current["state"] == "Processing Video" && e.starts_with("Connection or file")
+            {
                 "Processing Video"
             } else {
                 "Verification Required"
             };
+            if method == "publish" && next == "Processing Video" {
+                db(s)?.execute("UPDATE publish_jobs SET progress=json_set(progress,'$.monitor',0) WHERE id=?",[&key]).map_err(err)?;
+            } else if next == "Processing Video" {
+                db(s)?.execute("UPDATE publish_jobs SET progress=json_set(progress,'$.poll',unixepoch()+120) WHERE id=?",[&key]).map_err(err)?;
+            }
             q::transition(&*db(s)?, &key, next, &e)?;
             let _ = app.emit("publisher-notice", format!("{next} - {e}"));
             Err(e)
@@ -330,6 +412,14 @@ pub async fn publisher(s: State<'_, Studio>, app: AppHandle, action: String, dat
     let s = &*s;
     let act = action.as_str();
     match act {
+        "notify" => return background::toast(field(&data, "message")?),
+        "workers" => {
+            let limit = data["count"].as_i64().unwrap_or(1).clamp(1, 4);
+            db(s)?
+                .execute("UPDATE publisher_settings SET workers=?", [limit])
+                .map_err(err)?;
+            return Ok(json!(limit));
+        }
         "reviewMedia" => {
             let m = clip(s, &uuid(&data, "id")?)?;
             let path = PathBuf::from(field(&m, "path")?);
@@ -351,13 +441,19 @@ pub async fn publisher(s: State<'_, Studio>, app: AppHandle, action: String, dat
         "list" => {
             let conn = db(s)?;
             return Ok(
-                json!({"accounts":q::accounts(&conn)?,"jobs":q::jobs(&conn)?,"exports":q::list(&conn,"SELECT json_quote(json_extract(detail,'$.path')) FROM history WHERE kind='export' ORDER BY rowid DESC LIMIT 30")?}),
+                json!({"workers":background::limit(&conn)?,"accounts":q::accounts(&conn)?,"jobs":q::jobs(&conn)?,"exports":q::list(&conn,"SELECT json_quote(json_extract(detail,'$.path')) FROM history WHERE kind='export' ORDER BY rowid DESC LIMIT 30")?}),
             );
         }
         "cancel" => {
-            let mut stop = STOP.lock().map_err(err)?;
-            if stop.as_ref().is_some_and(|(k, _)| data["id"] == *k) {
-                let _ = stop.take().unwrap().1.send(());
+            if let Some(entry) = ACTIVE
+                .lock()
+                .map_err(err)?
+                .iter_mut()
+                .find(|x| data["id"] == x.key)
+            {
+                if let Some(stop) = entry.stop.take() {
+                    let _ = stop.send(());
+                }
             }
             return Ok(V::Null);
         }
@@ -427,6 +523,20 @@ _=>PathBuf::from(field(&clip(s,&uuid(&data,"id")?)?,"path")?)};
         fs::write(s.root.join("publisher/stop-install"), b"stop").map_err(err)?;
         return Ok(V::Null);
     }
+    if matches!(
+        act,
+        "upload"
+            | "authorize"
+            | "assist"
+            | "resumeUpload"
+            | "publish"
+            | "status"
+            | "verifyPost"
+            | "readback"
+    ) {
+        let (_lease, rx) = reserve(s, &uuid(&data, "id")?, act != "authorize")?;
+        return execute(s, &app, act, &data, rx).await;
+    }
     let _guard = SLOT
         .try_lock()
         .map_err(|_| "Wait for the current publishing operation")?;
@@ -444,6 +554,7 @@ _=>PathBuf::from(field(&clip(s,&uuid(&data,"id")?)?,"path")?)};
             rpc(s, &app, "openPost", json!({"url":url})).await
         }
         "control" => {
+            let (_lease, _rx) = reserve(s, &uuid(&data, "id")?, false)?;
             if data["op"] == "cancel" {
                 let job = q::job(&*db(s)?, &uuid(&data, "id")?)?;
                 if !matches!(job["state"].as_str(), Some("Draft" | "Queued" | "Failed")) {
@@ -481,7 +592,11 @@ _=>PathBuf::from(field(&clip(s,&uuid(&data,"id")?)?,"path")?)};
             } else {
                 q::account(&*db(s)?, &uuid(&data, "id")?)?
             };
-            let identity = if a["mode"] == "API" {
+            let identity = if a["mode"] == "API"
+                || (a["mode"] == "Smart"
+                    && ((act == "add" && data["api"] == true)
+                        || a["remote"].as_str().is_some_and(|x| !x.is_empty())))
+            {
                 let file = rfd::AsyncFileDialog::new()
                     .set_title("Choose Google Desktop OAuth configuration or Meta credential JSON")
                     .add_filter("JSON", &["json"])
@@ -509,6 +624,6 @@ _=>PathBuf::from(field(&clip(s,&uuid(&data,"id")?)?,"path")?)};
             }
             rpc(s, &app, act, json!({"account":account})).await
         }
-        _ => execute(s, &app, act, &data).await,
+        _ => Err("Unsupported publishing operation".into()),
     }
 }

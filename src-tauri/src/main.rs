@@ -440,6 +440,7 @@ fn main() {
                 cancel: Default::default(),
                 dropped: Default::default(),
             });
+            publisher::start(app.handle().clone());
             Ok(())
         })
         .on_page_load(|w, p| {

@@ -15,6 +15,25 @@ version = json.loads(Path("src-tauri/tauri.conf.json").read_text())["version"]
 setup = release / f"bundle/nsis/KaraFlow_{version}_x64-setup.exe"
 manifest = (release / "nsis/x64/installer.nsi").read_text(encoding="utf-8-sig")
 engine = release / "engine"
+for line in manifest.splitlines():
+    if "/oname=" not in line:
+        continue
+    destination = Path(line.split("/oname=", 1)[1].split('"', 1)[0].lower())
+    assert "profiles" not in destination.parts
+    assert "__pycache__" not in destination.parts
+    assert destination.name not in {"cookies", "login data"}
+    assert destination.suffix not in {
+        ".dpapi",
+        ".pending",
+        ".sqlite",
+        ".mp4",
+        ".wav",
+        ".mp3",
+        ".key",
+        ".pfx",
+        ".env",
+    }
+
 for name in (
     "social.py",
     "worker.py",

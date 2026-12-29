@@ -1,3 +1,12 @@
+## 0.7.0 development milestone
+
+- Implemented and locally tested Smart routing, isolated profile selection, browser-exit recovery logic, persistent approved queue selection, Unicode metadata, readiness and evidence checks. See [test report](TEST_REPORT.md).
+- Implemented with external validation pending for API transfers, account refresh and processing, Windows notifications, process watching, concurrent workers, reconnect and recovery on a live account. Existing provider gateway retained.
+- Browser-only work needs manual login, video selection, caption insertion, readiness review and submission. Explicit platform authorization for remote DOM automation was unavailable. Smart uses connected official APIs for automated operations.
+- Blocked by missing approved accounts, cleared media, separate paid and publication approvals, and a clean Windows test environment. Managed Chromium installation, Meta token refresh, resumable Meta uploads, Facebook independent read-back, custom thumbnail controls and full fault qualification remain outstanding. This is an unsigned evaluation build.
+
+---
+
 ## 0.6.0 • publishing release gates
 
 | Classification | Scope and evidence |
