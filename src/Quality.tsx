@@ -1,0 +1,224 @@
+﻿import { useState, useEffect, useMemo } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { Button as B } from "./components/ui/button";
+import { masterDuration, S, type Project } from "./model";
+import { mix } from "./Layers";
+import { masterFor } from "./effects";
+import { inspect } from "./diagnose";
+import { routes } from "./Publisher";
+import { loadFonts } from "./services";
+export const sizes = [
+  "720×1280",
+  "1080×1920",
+  "1280×720",
+  "1920×1080",
+  "720×720",
+  "1080×1080",
+];
+export function outputs(p: Project, sizes: string[], preview = false) {
+  return sizes.map((size) => {
+    const [width, height] = size.split("×").map(Number);
+    const scale = preview ? Math.min(1, 640 / Math.max(width, height)) : 1;
+    return {
+      ...p,
+      width: 2 * Math.round((width * scale) / 2),
+      height: 2 * Math.round((height * scale) / 2),
+      bitrate: preview ? 2 : p.bitrate,
+      masterEnd: preview ? Math.min(masterDuration(p), 10 * S) : p.masterEnd,
+    };
+  });
+}
+export function estimate(p: Project) {
+  return Math.ceil((masterDuration(p) * (p.bitrate + 0.192)) / 8);
+}
+export function Quality({
+  p,
+  start,
+}: {
+  p: Project;
+  start: (route: string, list: Project[]) => void;
+}) {
+  const [selected, select] = useState([p.width + "×" + p.height]),
+    [fps, F] = useState(p.fps),
+    [encoder, E] = useState(p.encoder),
+    [codecs, H] = useState<string[]>(),
+    [route, R] = useState(routes[0]),
+    [error, X] = useState(""),
+    [status, D] = useState("Checking prepared media, fonts and mix…"),
+    [ready, Y] = useState(false);
+  const list = useMemo(
+    () => outputs({ ...p, encoder, fps }, selected),
+    [p, selected, encoder, fps],
+  );
+  const duration = masterDuration(p);
+  const warnings = useMemo(
+    () =>
+      list.map((item) => {
+        const rows = inspect(item, duration);
+        return {
+          name: item.width + "×" + item.height,
+          errors: rows.filter((r) => r.errors.length).length,
+          wrap: rows.filter((r) => r.warnings.some((w) => w.includes("wrap")))
+            .length,
+        };
+      }),
+    [list, duration],
+  );
+  useEffect(() => {
+    let active = true;
+    if (!duration) {
+      X("Select audio first.");
+      return;
+    }
+    invoke<string[]>("encoders")
+      .then((v) => {
+        if (active) H(v);
+      })
+      .catch((e) => {
+        if (active) X(String(e));
+      });
+    void (async () => {
+      const missing = await invoke<string[]>("archive", {
+        action: "missing",
+        data: p,
+      });
+      if (
+        missing.some((id) =>
+          [p.audio, p.visual, ...p.layers.map((l) => l.asset)].includes(id),
+        )
+      )
+        throw Error("Missing media. Relink in My Projects.");
+      await loadFonts(p);
+      const fonts = [
+        p.style.font,
+        ...Object.values(p.style.typography || {}).map((s) => s.font),
+      ].filter(Boolean);
+      const absent = fonts.filter(
+        (f) => !document.fonts.check('16px "' + f + '"'),
+      );
+      const { peak, seconds } = await invoke<{
+        peak: number | null;
+        seconds: number;
+      }>("levels", {
+        asset: p.audio,
+        clips: mix(p),
+        master: masterFor(p),
+        end: duration,
+      });
+      if (!active) return;
+      if (seconds + 0.05 < duration)
+        throw Error("Audio is shorter than the master clock.");
+      D(
+        "Mix · " +
+          (peak == null
+            ? "Peak unavailable"
+            : peak + " dBFS" + (peak >= -0.1 ? " · Possible clipping" : "")) +
+          " · " +
+          seconds.toFixed(2) +
+          " s" +
+          (absent.length ? " · Check fonts " + absent.join(", ") : ""),
+      );
+      Y(true);
+    })().catch((e) => {
+      if (active) X(String(e));
+    });
+    return () => {
+      active = false;
+    };
+  }, [p, duration]);
+  const disabled =
+    !ready || !!error || !codecs?.includes(encoder) || !list.length;
+  return (
+    <div className="stack">
+      <h3>Export Quality Center</h3>
+      <div className="row" style={{ flexWrap: "wrap" }}>
+        {[...new Set([p.width + "×" + p.height, ...sizes])].map((k) => (
+          <label key={k}>
+            <input
+              type="checkbox"
+              checked={selected.includes(k)}
+              onChange={() =>
+                select(
+                  selected.includes(k)
+                    ? selected.filter((x) => x !== k)
+                    : [...selected, k],
+                )
+              }
+            />{" "}
+            {k}
+          </label>
+        ))}
+      </div>
+      <div className="row">
+        <select
+          aria-label="FPS"
+          value={fps}
+          onChange={(e) => F(+e.target.value)}
+        >
+          {[24, 25, 30, 60].map((n) => (
+            <option value={n} key={n}>
+              {n} fps
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Encoder"
+          value={encoder}
+          onChange={(e) => E(e.target.value)}
+        >
+          {[...new Set([encoder, ...(codecs || [])])].map((c) => (
+            <option key={c} value={c}>
+              {c} · {codecs?.includes(c) ? "probe passed" : "unverified"}
+            </option>
+          ))}
+        </select>
+      </div>
+      <small>
+        MP4 · {p.bitrate} Mbps + AAC · estimated{" "}
+        {(list.reduce((n, o) => n + estimate(o), 0) / 2 ** 20).toFixed(1)} MiB
+        total. Choose a folder per output. Select libx264 for CPU encoding if
+        its probe passes.
+      </small>
+      <p role="status">{error || status}</p>
+      {warnings.map((w) => (
+        <div key={w.name}>
+          {w.name} · {w.errors} timing or text issues · {w.wrap} possible
+          subtitle wraps
+        </div>
+      ))}
+      {!p.lines.length && <p>No timed lyrics.</p>}
+      <small>
+        Check the safe area in preview. Captions may enter the outer 8% when the
+        project margin is small.
+      </small>
+      <B
+        disabled={disabled}
+        onClick={() =>
+          start(
+            routes[0],
+            outputs({ ...p, encoder, fps }, selected.slice(0, 1), true),
+          )
+        }
+      >
+        Render preview · first size · up to 10 s
+      </B>
+      <select
+        aria-label="After export"
+        disabled={list.length !== 1}
+        value={list.length === 1 ? route : routes[0]}
+        onChange={(e) => R(e.target.value)}
+      >
+        {routes.map((r) => (
+          <option key={r}>{r}</option>
+        ))}
+      </select>
+      <B
+        variant="default"
+        disabled={disabled}
+        onClick={() => start(list.length === 1 ? route : routes[0], list)}
+      >
+        Render {list.length} full quality
+      </B>
+    </div>
+  );
+}

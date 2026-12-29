@@ -1,6 +1,6 @@
 import { backdrop } from "./templates";
 import { layoutFor, subtitleFor } from "./captions";
-import { masterDuration,active, type Project, type Line, S } from "./model";
+import { masterDuration, active, type Project, type Line, S } from "./model";
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 export function position(rows: Line[], t: number, ms: number) {
   const i = rows.findLastIndex((l) => l.start <= t);
@@ -32,7 +32,7 @@ export function paint(
   p: Project,
   t: number,
   media?: HTMLVideoElement | HTMLImageElement | null,
-  safe = false,
+  safe: boolean | string = false,
   sources?: import("./Layers").MediaMap,
 ) {
   const ctx = canvas.getContext("2d")!,
@@ -365,7 +365,13 @@ export function paint(
     ctx.setLineDash([12 * u, 8 * u]);
     ctx.strokeStyle = "#fb527f";
     ctx.lineWidth = 2 * u;
-    ctx.strokeRect(w * 0.08, h * 0.08, w * 0.84, h * 0.84);
+    const [right, bottom] =
+      safe === "Shorts"
+        ? [0.18, 0.22]
+        : safe === "Reels"
+          ? [0.16, 0.25]
+          : [0.08, 0.08];
+    ctx.strokeRect(w * 0.08, h * 0.08, w * (0.92 - right), h * (0.92 - bottom));
   }
   ctx.restore();
 }

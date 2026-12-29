@@ -258,8 +258,61 @@ pub async fn encoders(s: State<'_, Studio>) -> R<Vec<String>> {
     }
     Ok(found)
 }
+fn peak(log: &str) -> Option<f64> {
+    log.lines().find_map(|l| {
+        l.split_once("max_volume: ")?
+            .1
+            .split_whitespace()
+            .next()?
+            .parse::<f64>()
+            .ok()
+            .filter(|x| x.is_finite())
+    })
+}
+#[tauri::command]
+pub async fn levels(
+    s: State<'_, Studio>,
+    asset: String,
+    clips: Vec<mix::Clip>,
+    master: Option<master::Master>,
+    end: u64,
+) -> R<V> {
+    let _operation = crate::updates::operation()?;
+    if !(1..=14_400_000_000).contains(&end) {
+        return Err("Invalid duration".into());
+    }
+    let path = mix::mix(s.clone(), asset, clips, master).await?;
+    let seconds = duration(&s, &path).await?;
+    let out = input(&s, &path)
+        .args([
+            "-v",
+            "info",
+            "-nostats",
+            "-t",
+            &(end as f64 / 1e6).to_string(),
+            "-af",
+            "volumedetect",
+            "-f",
+            "null",
+            "-",
+        ])
+        .output()
+        .await
+        .map_err(err)?;
+    if !out.status.success() {
+        return Err("Mix analysis failed".into());
+    }
+    Ok(json!({"seconds":seconds,"peak":peak(&String::from_utf8_lossy(&out.stderr))}))
+}
+#[test]
+fn peak_is_measured() {
+    assert_eq!(peak("[volumedetect] max_volume: -3.4 dB"), Some(-3.4));
+    assert_eq!(peak("no measurement"), None);
+}
 #[derive(serde::Deserialize)]
 pub struct Export {
+    #[serde(default)]
+    duration: u64,
     #[serde(default)]
     clips: Vec<mix::Clip>,
     master: Option<master::Master>,
@@ -282,7 +335,8 @@ pub async fn begin(s: State<'_, Studio>, mut config: Export) -> R<bool> {
     let _operation = crate::updates::operation()?;
     let clips = std::mem::take(&mut config.clips);
     let c = &config;
-    if !CODECS.contains(&c.encoder.as_str())
+    if c.duration > 14_400_000_000
+        || !CODECS.contains(&c.encoder.as_str())
         || ![24, 25, 30, 60].contains(&c.fps)
         || !(1..=100).contains(&c.bitrate)
         || [c.width, c.height]
@@ -307,6 +361,12 @@ pub async fn begin(s: State<'_, Studio>, mut config: Export) -> R<bool> {
         };
         d.path().to_owned()
     };
+    if c.duration > 0
+        && updates::available(&dir)?
+            < c.duration * (u64::from(c.bitrate) * 1000 + 192) / 8000 + 16_777_216
+    {
+        return Err("Insufficient space on selected output drive".into());
+    }
     let mut slot = s.render.lock().await;
     if slot.is_some() {
         return Err("Export busy".into());

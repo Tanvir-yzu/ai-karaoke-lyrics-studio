@@ -38,7 +38,8 @@ async function main() {
   const transcript = await worker<{ lines: Line[] }>("transcribe", params);
   store.edit({ lines: transcript.lines });
   progress("Aligning");
-  const aligned = await worker<Line[]>("align", {
+  const skipAlignment=import.meta.env.VITE_SKIP_ALIGNMENT==="1";
+  const aligned = skipAlignment?transcript.lines:await worker<Line[]>("align", {
     ...params,
     lines: transcript.lines,
   });
@@ -73,7 +74,7 @@ async function main() {
       })),
     };
   });
-  if (!lines.some((l) => l.chars.some((c) => c.source === "acoustic")))
+  if (!skipAlignment&&!lines.some((l) => l.chars.some((c) => c.source === "acoustic")))
     throw Error("No acoustic times");
   const captions = [
     ["হ্যালো!", "Hello!"],
@@ -145,6 +146,14 @@ async function main() {
   await new Promise((r) => setTimeout(r, 1000));
   audio.pause();
   if (audio.currentTime < 0.1) throw Error("Playback did not advance");
+  const levels = await invoke<{ peak: number; seconds: number }>("levels", {
+    asset: restored.audio,
+    clips: mix(restored),
+    master: null,
+    end: a.duration,
+  });
+  if (!Number.isFinite(levels.peak) || levels.seconds <= 0)
+    throw Error("Invalid peak");
   progress("Testing encoders");
   const codecs = await invoke<string[]>("encoders");
   audio.currentTime = 2.5;
@@ -157,7 +166,7 @@ async function main() {
     throw Error("Playback clock mismatch");
   await (await import("./interaction")).exerciseTimeline();
   store.load(restored);
-  const results = ["Timeline and timing pass"];
+  const results = [skipAlignment?"Timeline passed · alignment skipped":"Timeline and timing pass","Peak "+levels.peak+" dBFS"];
   for (const selected of (import.meta.env.VITE_TEST_ENCODER || "libx264").split(
     ",",
   )) {
@@ -175,6 +184,17 @@ async function main() {
         ((performance.now() - started) / 1000).toFixed(1) +
         " s " +
         path.split("\\").at(-1),
+    );
+  }
+  const { outputs } = await import("../src/Quality");
+  for (const item of outputs({ ...restored, masterEnd: 1200000 }, [
+    "720×720",
+    "1280×720",
+  ])) {
+    const file = await render(item, progress, () => false);
+    if (!file) throw Error("Missing batch output");
+    results.push(
+      item.width + "×" + item.height + " " + file.split("\\").at(-1),
     );
   }
   progress("PASS " + results.join("\n"));

@@ -504,6 +504,7 @@ fn main() {
             media::frame,
             media::finish,
             media::encoders,
+            media::levels,
             jobs::job,
             archive::archive,
             billing::budget,

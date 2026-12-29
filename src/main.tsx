@@ -1,3 +1,4 @@
+import { Quality as ExportCenter } from "./Quality";
 import { Rail, Palette, Splitter, StatusBar, useLayout } from "./Shell";
 import { ModelPage } from "./ModelPage";
 import { Doctor } from "./Doctor";
@@ -111,7 +112,7 @@ function Studio() {
     [playing, Playing] = useState(false),
     [id, Id] = useState(""),
     [list, ListMode] = useState(false),
-    [safe, Safe] = useState(false),
+    [safe, Safe] = useState(localStorage.safeGuide || ""),
     [quality, Quality] = useState(0.65),
     [speed, Speed] = useState(1),
     [search, Search] = useState(""),
@@ -850,27 +851,39 @@ function Studio() {
     audio.current?.pause();
     Open("Export video");
   }
-  function doExport(route: string) {
+  function doExport(route: string, items: Project[]) {
     close();
     audio.current?.pause();
     run("Preparing export…", async () => {
       await persist(p);
-      const path = await stage("render", () =>
-        render(p, Busy, () => cancel.current),
-      );
-      if (path) {
-        Msg("Validated MP4 saved to " + path);
-        if (route !== routes[0]) {
-          Start({ path, route });
-          Open("Social Media Publisher");
-          const platform = route.startsWith("Export and Open ")
-            ? route.slice(16)
-            : "";
-          if (platform)
-            await invoke("publisher", {
-              action: "openSite",
-              data: { platform },
-            });
+      const paths: string[] = [];
+      for (const item of items) {
+        if (cancel.current) throw Error("Export cancelled");
+        const path = await stage("render", async () => {
+          const path = await render(
+            item,
+            (label) =>
+              Busy(paths.length + 1 + "/" + items.length + " · " + label),
+            () => cancel.current,
+          );
+          if (!path) throw Error("Export cancelled");
+          return path;
+        });
+        paths.push(path);
+        if (path) {
+          Msg("Validated MP4 · " + paths.join(" · "));
+          if (route !== routes[0]) {
+            Start({ path, route });
+            Open("Social Media Publisher");
+            const platform = route.startsWith("Export and Open ")
+              ? route.slice(16)
+              : "";
+            if (platform)
+              await invoke("publisher", {
+                action: "openSite",
+                data: { platform },
+              });
+          }
         }
       }
     });
@@ -956,15 +969,7 @@ function Studio() {
       );
     if (modal === "Commands") return <Palette open={open} />;
     if (modal === "Export video")
-      return (
-        <div className="stack">
-          {routes.map((x) => (
-            <B key={x} onClick={() => doExport(x)}>
-              {x}
-            </B>
-          ))}
-        </div>
-      );
+      return <ExportCenter p={p} start={doExport} />;
     if (modal === "Social Media Publisher")
       return <Publisher start={start} notify={Msg} />;
     if (modal === "My Projects")
@@ -1222,12 +1227,19 @@ function Studio() {
             Autosave changes
           </label>
           <label className="row">
-            <input
-              type="checkbox"
-              checked={safe}
-              onChange={() => Safe(!safe)}
-            />
-            Preview safe area
+            Preview safe area (approximate)
+            <select
+              value={safe}
+              onChange={(e) => {
+                localStorage.safeGuide = e.target.value;
+                Safe(e.target.value);
+              }}
+            >
+              <option value="">Off</option>
+              <option>General</option>
+              <option>Shorts</option>
+              <option>Reels</option>
+            </select>
           </label>
           <label>
             Preview resolution
