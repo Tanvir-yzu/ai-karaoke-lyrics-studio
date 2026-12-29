@@ -6,6 +6,7 @@ import json
 import os
 import re
 import subprocess
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -73,6 +74,62 @@ def versions(sync=None, tag=None):
             "Missing version in changelog",
         )
     return version
+
+
+def next_patch(v):
+    major, minor, patch, stage, _ = order(v)
+    require(stage == 2, "Prereleases require manual promotion")
+    require(patch < 65535, "Choose a new minor version before patch overflow")
+    return f"{major}.{minor}.{patch + 1}"
+
+
+def prepare_patch():
+    """Prepare the version files on a clean checkout. Never create remote refs here."""
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], encoding="utf8").strip()
+
+    current = versions()
+    require(not git("status", "--porcelain"), "Dirty checkout")
+    head = git("rev-parse", "HEAD")
+    require(head == os.environ["GITHUB_SHA"], "Unexpected checkout")
+    require(
+        os.environ["GITHUB_REPOSITORY"] == REPO
+        and os.environ["GITHUB_REF"] == "refs/heads/main"
+        and os.environ["GITHUB_EVENT_NAME"] == "push",
+        "Expected main push",
+    )
+    tags = set(git("tag", "--list", "v*").splitlines())
+    if "v" + current in git("tag", "--points-at", head).splitlines():
+        print("Already tagged")
+        return
+    stable = [t[1:] for t in tags if VERSION.fullmatch(t[1:]) and "-" not in t]
+    require(
+        stable and max(stable, key=order) == current,
+        "Main must match the most recent stable tag. Reconcile version changes before auto-release.",
+    )
+    previous = "v" + current
+    git("merge-base", "--is-ancestor", previous, head)
+    new = next_patch(current)
+    tag = "v" + new
+    require(tag not in tags, "Refusing to reuse a version")
+    changelog = Path("CHANGELOG.md")
+    old = read(changelog)
+    require(
+        not re.search(r"^## " + re.escape(new) + r"(?:\s|$)", old, re.MULTILINE),
+        "Changelog already contains this version",
+    )
+    changelog.write_text(
+        f"## {new}\n\n- Automated patch from main at {head[:12]}. See the release notes for commits since {previous}.\n\n"
+        + old,
+        encoding="utf8",
+        newline="\n",
+    )
+    versions(sync=new)
+    versions(tag="refs/tags/" + tag)
+    scan()
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf8") as stream:
+        print("tag=" + tag, file=stream)
 
 
 def scan():
@@ -197,8 +254,19 @@ def publish(folder, v, sums):
             "--prerelease=" + str(pre).lower(),
         )
 
-    def draft():
-        matches = [r for r in releases() if r["tag_name"] == tag]
+    def draft(complete=False):
+        # GitHub's list endpoint can lag immediately after create or upload.
+        for delay in (0, 2, 4, 8, 16):
+            if delay:
+                time.sleep(delay)
+            matches = [r for r in releases() if r["tag_name"] == tag]
+            if not matches:
+                continue
+            if len(matches) == 1 and matches[0]["draft"] and complete:
+                present = {a["name"] for a in matches[0]["assets"]}
+                if present < sums.keys():
+                    continue
+            break
         require(
             len(matches) == 1
             and matches[0]["draft"]
@@ -224,7 +292,7 @@ def publish(folder, v, sums):
     missing = sums.keys() - draft().keys()
     if missing:
         gh("release", "upload", tag, *(str(folder / n) for n in sorted(missing)))
-    require(draft().keys() == sums.keys(), "Incomplete draft")
+    require(draft(complete=True).keys() == sums.keys(), "Incomplete draft")
     current = json.loads(gh("api", f"repos/{REPO}/commits/{tag}"))
     require(current["sha"] == os.environ["GITHUB_SHA"], "Tag moved")
     gh("release", "edit", tag, "--draft=false", "--latest=" + str(not pre).lower())
@@ -232,12 +300,16 @@ def publish(folder, v, sums):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument("--prepare-patch", action="store_true")
     parser.add_argument("--sync")
     parser.add_argument("--tag")
     parser.add_argument("--scan", action="store_true")
     parser.add_argument("--assets", type=Path)
     parser.add_argument("--publish", action="store_true")
     args = parser.parse_args()
+    if args.prepare_patch:
+        prepare_patch()
+        raise SystemExit(0)
     v = versions(args.sync, args.tag)
     if args.scan:
         scan()

@@ -31,7 +31,7 @@ Use a single build per checkout. Treat any nonzero exit as failure. Quarantine i
 
 ## Version and release commands
 
-Use a clean reviewed Windows checkout with npm ci, the virtual environment, Chrome, FFmpeg, SDK and Rust available. Run from the repository root. Ordinary commits leave the version unchanged. To prepare a different release run the sync command once with the desired version, update the matching CHANGELOG.md heading and commit after review.
+Use a clean reviewed Windows checkout with npm ci, the virtual environment, Chrome, FFmpeg, SDK and Rust available. Run from the repository root. With automatic patching enabled, a normal push to main starts a public release after tests. Run git pull --ff-only before your next local change to pick up the generated version commit. See [automation controls](GITHUB_ACTIONS.md). Disable KF_AUTO_PATCH before the manual procedure below. To prepare a different release run the sync command once with the desired version, update the matching CHANGELOG.md heading and commit after review.
 
 ~~~powershell
 powershell.exe -NoProfile -File scripts/release.ps1 -Version 0.8.0-beta.1 -Sync

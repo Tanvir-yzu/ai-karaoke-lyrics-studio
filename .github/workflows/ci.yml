@@ -8,9 +8,11 @@ permissions:
   contents: read
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' || !startsWith(github.event.head_commit.message, 'chore(release) automatic patch v') }}
 jobs:
   windows:
+    # The protected tag runs the complete suite on the generated commit.
+    if: github.ref != 'refs/heads/main' || !startsWith(github.event.head_commit.message, 'chore(release) automatic patch v')
     runs-on: windows-2025
     timeout-minutes: 90
     defaults:
@@ -38,3 +40,61 @@ jobs:
         with:
           args: --config .local/staged.json --bundles nsis -- --locked
       - run: python -X utf8 tests/check_installer.py
+
+  version:
+    needs: windows
+    if: >-
+      github.repository == 'Tanvir-yzu/ai-karaoke-lyrics-studio' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      !github.event.deleted && !github.event.forced &&
+      vars.KF_AUTO_PATCH == 'true' && vars.KF_AUTO_PUBLISH == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: karaflow-version
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Synchronize the next stable patch on the tested commit
+        id: prepare
+        run: |
+          set -euo pipefail
+          if [[ "$(git rev-parse origin/main)" != "$GITHUB_SHA" ]]; then
+            echo "A newer main push superseded this run."
+            exit 0
+          fi
+          python3 scripts/release_tools.py --prepare-patch
+      - name: Commit version files and create the release tag locally
+        if: steps.prepare.outputs.tag != ''
+        env:
+          TAG: ${{ steps.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- CHANGELOG.md package.json package-lock.json src-tauri/Cargo.toml src-tauri/Cargo.lock src-tauri/tauri.conf.json
+          git diff --cached --check
+          git commit -m "chore(release) automatic patch $TAG"
+          git tag -a "$TAG" -m "KaraFlow AI $TAG"
+      - name: Push main and the new tag atomically
+        if: steps.prepare.outputs.tag != ''
+        env:
+          TAG: ${{ steps.prepare.outputs.tag }}
+          DEPLOY_KEY: ${{ secrets.KF_VERSION_SSH }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -f "$dir/key" "$dir/hosts"; rmdir "$dir"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" | tr -d '\r' > "$dir/key"
+          unset DEPLOY_KEY
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$dir/hosts"
+          export GIT_SSH_COMMAND="ssh -F /dev/null -i $dir/key -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$dir/hosts"
+          remote="git@github.com:$GITHUB_REPOSITORY.git"
+          [[ "$(git ls-remote "$remote" refs/heads/main | cut -f1)" == "$GITHUB_SHA" ]]
+          git push --atomic "$remote" HEAD:refs/heads/main "refs/tags/$TAG"

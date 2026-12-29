@@ -106,7 +106,7 @@ def test_sync_round_trip(tmp_path, monkeypatch):
         tools["versions"]()
 
 
-@pytest.mark.parametrize("scenario", ["public", "bad_digest", "pass", "moved"])
+@pytest.mark.parametrize("scenario", ["public", "bad_digest", "pass", "moved", "lag"])
 def test_publish_gate(tmp_path, monkeypatch, scenario):
     publish = tools["publish"]
     for k, v in {
@@ -133,6 +133,8 @@ def test_publish_gate(tmp_path, monkeypatch, scenario):
     def fixture(*args):
         calls.append(args[:2])
         if args[:2] == ("api", "--paginate"):
+            if scenario == "lag" and calls.count(("api", "--paginate")) in (2, 4):
+                return "[[]]"
             return json.dumps([releases])
         if args[0] == "api":
             return json.dumps({"sha": "def" if scenario == "moved" else "abc"})
@@ -150,10 +152,87 @@ def test_publish_gate(tmp_path, monkeypatch, scenario):
         return ""
 
     monkeypatch.setitem(publish.__globals__, "gh", fixture)
-    if scenario == "pass":
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    if scenario in ("pass", "lag"):
         publish(tmp_path, "1.0.0", {"SHA256SUMS.txt": "aaa"})
         assert calls[-1] == ("release", "edit")
     else:
         with pytest.raises(ValueError):
             publish(tmp_path, "1.0.0", {"SHA256SUMS.txt": "aaa"})
         assert ("release", "edit") not in calls
+
+
+def test_patch_versions():
+    next_patch = tools["next_patch"]
+    assert next_patch("0.7.0") == "0.7.1"
+    assert next_patch("0.7.9") == "0.7.10"
+    for version in ["0.7.1-beta.1", "0.7.1-rc.2", "1.2.65535"]:
+        with pytest.raises(ValueError):
+            next_patch(version)
+
+
+def test_patch_checkout(tmp_path, monkeypatch):
+    import shutil
+    import subprocess
+
+    for name in (
+        "package.json",
+        "package-lock.json",
+        "src-tauri/Cargo.toml",
+        "src-tauri/Cargo.lock",
+        "src-tauri/tauri.conf.json",
+        "CHANGELOG.md",
+    ):
+        dst = tmp_path / name
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(name, dst)
+    monkeypatch.chdir(tmp_path)
+
+    def git(*args):
+        return subprocess.check_output(
+            [
+                "git",
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=test@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                *args,
+            ],
+            text=True,
+        ).strip()
+
+    git("init", "-b", "main")
+    git("add", ".")
+    git("commit", "-m", "fixture")
+    v = tools["versions"]()
+    if "-" in v:
+        return
+    git("tag", "v" + v)
+    output = tmp_path.parent / (tmp_path.name + ".txt")
+    for k, value in {
+        "GITHUB_OUTPUT": str(output),
+        "GITHUB_REPOSITORY": tools["REPO"],
+        "GITHUB_REF": "refs/heads/main",
+        "GITHUB_EVENT_NAME": "push",
+        "GITHUB_SHA": git("rev-parse", "HEAD"),
+    }.items():
+        monkeypatch.setenv(k, value)
+    prepare = tools["prepare_patch"]
+    prepare()
+    assert not output.exists()
+    git("commit", "--allow-empty", "-m", "next change")
+    with pytest.raises(ValueError, match="checkout"):
+        prepare()
+    monkeypatch.setenv("GITHUB_SHA", git("rev-parse", "HEAD"))
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/fork")
+    with pytest.raises(ValueError, match="main push"):
+        prepare()
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/main")
+    prepare()
+    new = tools["next_patch"](v)
+    assert output.read_text().strip() == "tag=v" + new
+    assert tools["versions"]() == new
+    with pytest.raises(ValueError, match="Dirty"):
+        prepare()

@@ -10,6 +10,8 @@ Version 0.7.0 development build. A Windows 11 desktop editor for synchronized mu
 
 ## Windows releases and integrity
 
+**Maintainers** — With [automatic patch releases](GITHUB_ACTIONS.md) enabled, pushing to main authorizes a public release after CI. Use feature branches for work in progress and pull the generated version commit before the next push.
+
 Open Settings → Application Updates for [signed updates and history](AUTO_UPDATE.md). Older installations need one manual installation after release. About shows Windows signature details and installed file checks. Development builds are unsigned. Local test certificates are untrusted. Production signing remains externally blocked. See [code signing](CODE_SIGNING.md), [release commands](RELEASE_PROCESS.md), [Windows security](WINDOWS_SECURITY.md), [CI setup](GITHUB_ACTIONS.md) and [signed updates](UPDATE_SECURITY.md).
 
 ## Social Media Publisher
