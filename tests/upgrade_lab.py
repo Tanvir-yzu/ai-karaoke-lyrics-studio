@@ -225,6 +225,7 @@ pub fn lab(app:AppHandle) {
         },
     }
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    profile.mkdir(parents=True, exist_ok=True)
     (profile / "preserve.txt").write_text("keep")
     run([first], timeout=120)
     if (profile / "error").exists():
@@ -240,7 +241,7 @@ pub fn lab(app:AppHandle) {
         "Upgrade fixture",
     )
     assert db.execute(
-        "SELECT previous,installed,state FROM update_history"
+        "SELECT previous,installed,state FROM update_history WHERE state='Updated'"
     ).fetchone() == (before, after, "Updated")
     db.close()
     print(

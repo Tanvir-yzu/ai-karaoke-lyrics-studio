@@ -16,7 +16,7 @@ A provisioned local runtime can be reused. For release candidates rebuild the ru
 
 KaraFlow has no additional application-owned native executables or DLLs today. Python scripts are covered by the resource inventory. Add reviewed, prebuilt karaflow-*.exe or karaflow-*.dll filenames to scripts/owned-windows.json to stage, sign and verify them under owned/. Never add third-party dependencies. Tauri may log signing attempts for many resources. The custom hook ignores all other resources. MSI remains outside the supported signed release pipeline.
 
-Outputs appear under release-artifacts/<mode>/<version>/, with a unique suffix for a repeated build. Use the path printed by the command. Only distribution/ is intended for release assets. It contains the installer, checksums, notes and verification report. Keep the signed binaries for independent checks. A production build can be distributed manually after approval. The CI draft also requires separately signed updates.
+Outputs appear under release-artifacts/<mode>/<version>/, with a unique suffix for a repeated build. Use the path printed by the command. Only distribution/ is intended for release assets. It contains the installer, checksums, notes and verification report. Keep the signed binaries for independent checks. A production build can be distributed manually after approval. All hosted releases require separately signed updates.
 
 ~~~powershell
 $folder = 'release-artifacts/Production/0.7.0'
@@ -27,4 +27,39 @@ Get-FileHash "$folder/distribution/KaraFlow_0.7.0_x64-setup.exe" -Algorithm SHA2
 ./scripts/generate-checksums.ps1 -Path (Get-ChildItem "$folder/distribution" -File).FullName -Output .local/operator-checksums.txt
 ~~~
 
-Use a single build per checkout. Treat any nonzero exit as failure. Quarantine incomplete output, review the provider session, certificate, timestamp and SDK diagnostics and rebuild in a fresh workspace. Never sign the same candidate twice or reuse intermediate files from a failed job. Test clean install, upgrade, uninstall and rollback on disposable Windows hosts. Require explicit approval before making any release public.
+Use a single build per checkout. Treat any nonzero exit as failure. Quarantine incomplete output, review the provider session, certificate, timestamp and SDK diagnostics and rebuild in a fresh workspace. Never sign the same candidate twice or reuse intermediate files from a failed job. Test clean install, upgrade, uninstall and rollback on disposable Windows hosts. Follow the approval policy below before publishing.
+
+## Version and release commands
+
+Use a clean reviewed Windows checkout with npm ci, the virtual environment, Chrome, FFmpeg, SDK and Rust available. Run from the repository root. Ordinary commits leave the version unchanged. To prepare a different release run the sync command once with the desired version, update the matching CHANGELOG.md heading and commit after review.
+
+~~~powershell
+powershell.exe -NoProfile -File scripts/release.ps1 -Version 0.8.0-beta.1 -Sync
+~~~
+
+Choose major.minor.patch optionally followed by -beta.N or -rc.N with a positive numeric sequence. Sync writes package.json, both root lockfile entries, Cargo.toml, the application Cargo.lock entry and tauri.conf.json. About, the header and NSIS consume those versions. Use the actual reviewed version below.
+
+~~~powershell
+powershell.exe -NoProfile -File scripts/release.ps1 -Version 0.7.0 -DryRun
+~~~
+
+The default also validates without tagging. With release authorization only, fetch origin/main, check out the approved commit and run the following command once. It validates, creates an annotated tag and pushes just that tag. Omit -Push to keep it local. A rejected push leaves a local tag. Inspect it and use git push origin refs/tags/v0.7.0 only after resolving the rejection. Never force tags.
+
+~~~powershell
+powershell.exe -NoProfile -File scripts/release.ps1 -Version 0.7.0 -CreateTag -Push
+~~~
+
+Follow [GitHub Actions](GITHUB_ACTIONS.md) for manual and automatic publishing. The protected workflow tests, builds, signs, verifies and uploads the six distribution files into a draft. It verifies every server-side digest before publishing. A stable release becomes Latest. A beta or RC remains a GitHub prerelease. Existing users need a manual first installation.
+
+## Explicit local Tauri-only candidate
+
+~~~powershell
+./scripts/build-signed-release.ps1 -Mode Updater
+$dir = (Resolve-Path release-artifacts/Updater/0.7.0).Path
+# Inject updater credentials into the signing process only
+./scripts/sign-update.ps1 -Distribution "$dir/distribution"
+./scripts/verify-release.ps1 -Folder $dir -Mode Updater
+venv/Scripts/python.exe scripts/release_tools.py --assets "$dir/distribution"
+~~~
+
+Use the printed folder for repeat builds. Never edit installer bytes after signing. Verify the installer, .sig, latest.json, SHA256SUMS.txt, RELEASE_NOTES.md and signature report. This mode leaves the Windows executable unsigned. The same detached signing step is required after Production Authenticode signing.

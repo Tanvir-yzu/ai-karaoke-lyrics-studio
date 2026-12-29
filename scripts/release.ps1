@@ -32,7 +32,7 @@ Invoke-KaraFlowCheck npm.cmd run lint
 Invoke-KaraFlowCheck npm.cmd test
 Invoke-KaraFlowCheck npm.cmd run build
 Invoke-KaraFlowCheck node tests/update-ui.mjs
-Invoke-KaraFlowCheck $python -m ruff check ai-engine
+Invoke-KaraFlowCheck $python -m ruff check ai-engine scripts/release_tools.py tests/upgrade_lab.py tests/test_release.py
 Invoke-KaraFlowCheck $python -X utf8 -m pytest ai-engine tests
 Invoke-KaraFlowCheck cargo fmt --manifest-path src-tauri/Cargo.toml --check
 Invoke-KaraFlowCheck cargo test --locked --manifest-path src-tauri/Cargo.toml

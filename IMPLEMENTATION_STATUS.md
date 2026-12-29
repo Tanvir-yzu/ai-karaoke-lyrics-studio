@@ -1,3 +1,7 @@
+## Application updates · 0.7.0
+
+The first locally Tauri-signed candidate uses the existing application identity. Settings supports channel checks, notifications, verified caching, active-job deferral, explicit install confirmation and SQLite restart reconciliation. Windows CI has passed on GitHub. The protected release workflow and GitHub-delivered update remain unverified. No release tag or installer publication was performed here. See [test scope](TEST_REPORT.md) and [recovery](AUTO_UPDATE.md).
+
 ## Windows release infrastructure · 0.7.0
 
 | Classification | Scope |

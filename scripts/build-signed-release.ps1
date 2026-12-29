@@ -35,7 +35,6 @@ try {
     $env:KF_RELEASE_WORK=Join-Path $root ('.local\release-'+[guid]::NewGuid())
     $work=$env:KF_RELEASE_WORK
     New-Item -ItemType Directory -Path $work -Force | Out-Null
-    $python=if (Test-Path venv/Scripts/python.exe) { 'venv/Scripts/python.exe' } else { 'python.exe' }
     & $python scripts/stage-release.py
     if ($LASTEXITCODE) { throw 'Runtime preflight failed' }
     $env:KF_RUNTIME_HASHES=(Resolve-Path .local/runtime-hashes.json).Path
@@ -101,12 +100,17 @@ try {
     $last=git tag --merged HEAD^ --list 'v[0-9]*' --sort=-version:refname | Select-Object -First 1
     $range=if ($last) { "$last..HEAD" } else { "HEAD" }
     $changes=git log --no-merges --max-count=25 --format="- %s (%h)" $range
+    $section=(Get-Content CHANGELOG.md -Raw -Encoding utf8) -split '(?m)(?=^## )' |
+        Where-Object { $_ -match ('^## ' + [regex]::Escape($version) + '(?:\s|$)') } |
+        Select-Object -First 1
+    if (!$section) { throw 'No changelog section for this release' }
+    $signer=if ($reports[1].publisher) { $reports[1].publisher } else { 'Unavailable' }
     $notes=@"
 # KaraFlow AI $version - Windows x64
 
 Built $stamp. $Mode mode. Installer size $((Get-Item $bundle).Length) bytes.
 SHA-256 $($reports[1].sha256)
-Signature $($reports[1].status). Certificate publisher $($reports[1].publisher).
+Windows Authenticode $($reports[1].status). Certificate publisher $signer.
 Windows trust $($reports[1].trust). Timestamp $($reports[1].timestamp).
 
 Save your work. Compare SHA-256 and check the Windows Digital Signatures tab before running $setup.
@@ -115,7 +119,7 @@ The product name changed from KaraFlow. Check for an older installation separate
 Live social publishing, clean install and upgrade qualification remain outstanding.
 
 Install manually once if your current installation predates updater support. Subsequent updates are in Settings.
-$(Get-Content CHANGELOG.md -Encoding utf8 -TotalCount 15 | Out-String)
+$section
 ## Recent changes
 $($changes | Out-String)
 "@

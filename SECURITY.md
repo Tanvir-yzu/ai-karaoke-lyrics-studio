@@ -1,3 +1,7 @@
+## Application update controls
+
+GitHub checks disclose network metadata to GitHub, including the client IP. No project, API key or browser session is included. Release checks can be disabled in Settings. Review [key custody](UPDATE_SECURITY.md) and [release controls](GITHUB_ACTIONS.md). The tracked-file scan detects selected credential patterns and restricted file names only. Review every staged change. Keep main and protected tag creators trusted. The updater accepts only newer signed versions. Save a profile backup before an upgrade. No silent installation or automatic rollback is supported.
+
 ## Windows signing and distribution · 0.7.0
 
 [Signing configuration](CODE_SIGNING.md), [Windows trust](WINDOWS_SECURITY.md), [release gates](RELEASE_PROCESS.md), [workflow setup](GITHUB_ACTIONS.md) and [update security](UPDATE_SECURITY.md) describe the current boundaries.

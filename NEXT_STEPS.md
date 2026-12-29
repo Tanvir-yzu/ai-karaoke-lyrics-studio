@@ -1,11 +1,11 @@
-## Windows signing release gates
+## Release qualification
 
-1. Configure protected environments, approved public signing identity, role-scoped OIDC and separate updater key custody. Verify the legal publisher and regional endpoint before authorizing any charged operation.
-2. Exercise the workflow on main with Development and Test. Qualify the real provider, revocation checks, timestamp and publisher on a disposable authorized production candidate before approving distribution.
-3. Test About and installed inventory on clean Windows 11, upgrade from the former KaraFlow product name, duplicate installation detection, uninstall and project retention. Verify actual update delivery, blocked downloads, cancellation, version mismatch and installer failure recovery.
-4. Independently review GitHub draft contents and distribution rights. Obtain explicit publication approval.
+1. Back up the encrypted updater key on disconnected media and escrow its password separately. Test a restore. Review main protections and protected tag administrators.
+2. Qualify a disposable Windows 11 installation with the full runtime, old product-name upgrade, existing projects, credentials, profiles, rendering and Windows notifications. Exercise interrupted transfers, insufficient space and installer failure.
+3. Review [release gates](GITHUB_ACTIONS.md) and choose an approved signing mode. Obtain approval before using a paid identity. Validate the release pipeline in an isolated repository before production distribution.
+4. Only after authorization test actual GitHub release delivery and verify the next signed version on an installed client. Check stable and prerelease visibility and every asset digest.
 
----
+
 
 ## 0.7.0 release gates
 

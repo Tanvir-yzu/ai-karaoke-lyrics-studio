@@ -1,3 +1,13 @@
+## Updater-enabled 0.7.0 candidate · 2026-12-29
+
+- [Hosted Windows CI](https://github.com/Tanvir-yzu/ai-karaoke-lyrics-studio/actions/runs/52435043184) passed on 953cde4, including the official Tauri action, NSIS and installer inspection. The initial importer failure on a clean runner was fixed by provisioning the debug Python environment. [Main CI](https://github.com/Tanvir-yzu/ai-karaoke-lyrics-studio/actions/runs/52437431392) also passed. The later release script and fixture changes are on the CI branch.
+- The PowerShell release dry run passed 50 frontend, 71 Python and 30 Rust tests with four opt-in Rust integrations ignored. It ran npm audit, lint, TypeScript, Vite, font verification, Chrome UI simulation, Ruff, formatting, Clippy and 23 signing checks. Vite warned about chunk size. Five additional Python tests cover version synchronization and mocked publication, including digest conflicts, moved tags and existing releases.
+- Real local Windows packaging produced KaraFlow_0.7.0_x64-setup.exe, 374,026,529 bytes, SHA-256 9a0e75e50cc4234f4d3e2c3a2c0c841206587ce38f47df782384da4699a77835. The configured updater key verified the final installer and signed version. The release inventory, manifest fields, resource checks, isolated runtime, CRC and checksums passed after correcting a PowerShell notes serialization error. Windows Authenticode status is unsigned.
+- The local installer test upgraded an isolated 0.6.99 test build to 0.7.0 from a verified cache. It used two actual NSIS builds from the same source, disposable identities and key, hidden windows and a compact resource set. Restart, running version, history, saved SQLite project and separate data file were verified. The user confirmation UI was bypassed only by the disposable test harness. Chrome tests used simulated IPC and never contacted GitHub.
+- No live production release, Microsoft signing, public asset delivery, real desktop toast observation, clean VM, migration from a historical public installer, comprehensive credential/profile preservation or full failure matrix was verified. The isolated Windows exercise requires npm run build, OpenSSL on PATH and venv/Scripts/python.exe tests/upgrade_lab.py.
+
+---
+
 ## 0.7.0 Windows signing verification · 2026-12-29
 
 - 44 Vitest, 69 Python and 27 Rust tests passed. Four existing integrations remained ignored. The 140 default tests include an actual Windows unsigned check from the Rust backend, origin and minimum-version checks and modified resource detection. ESLint, Ruff, Clippy with warnings denied, TypeScript, Vite, 230 local font references and npm audit passed. Vite retained a chunk-size warning.
