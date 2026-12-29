@@ -10,8 +10,8 @@ $ErrorActionPreference='Stop'
 Set-Location (Split-Path $PSScriptRoot)
 $python=if (Test-Path venv/Scripts/python.exe) { 'venv/Scripts/python.exe' } else { 'python.exe' }
 function Invoke-KaraFlowCheck {
-    param($Program,[Parameter(ValueFromRemainingArguments)]$Arguments)
-    & $Program @Arguments
+    param($Program)
+    & $Program @args
     if ($LASTEXITCODE) { throw "$Program failed" }
 }
 function Assert-KaraFlowClean {
