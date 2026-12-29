@@ -1318,6 +1318,21 @@ header,
   color: var(--cyan);
   overflow: hidden;
 }
+.heat svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.matrix textarea {
+  min-width: 11rem;
+  width: 100%;
+  resize: vertical;
+  line-height: 1.35;
+  padding: 0.4rem;
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  background: var(--raised);
+}
 .heat i,
 .heat b {
   position: absolute;
@@ -1331,4 +1346,50 @@ header,
 }
 .tracks > div:has(.wave) {
   overflow: hidden;
+}
+[data-theme="light"]
+  :is(
+    .modes button,
+    .layerBar button,
+    .pub article,
+    .pub-preview,
+    .pub-account,
+    .pub details,
+    .pub pre,
+    .pub .pub-empty,
+    .modal.publisher-modal,
+    .platforms button,
+    .fx-grid fieldset,
+    .updateCard
+  ) {
+  background: var(--panel);
+  color: var(--ink);
+}
+[data-theme="light"]
+  :is(
+    .modes button.checked,
+    .providers label.checked,
+    .lyric.chosen,
+    .lyric.current,
+    .lyric:hover,
+    .platforms button[aria-pressed="true"],
+    .lyric button:first-child
+  ) {
+  background: var(--raised);
+  color: var(--ink);
+}
+[data-theme="light"]
+  :is(
+    .modes button:last-child span,
+    .providers label strong,
+    .pub summary,
+    .pub b,
+    summary,
+    .fx-grid legend,
+    .fx-grid output
+  ) {
+  color: var(--accent);
+}
+[data-theme="light"] :is(button.import, .clip, .film, .tile small) {
+  color: white;
 }

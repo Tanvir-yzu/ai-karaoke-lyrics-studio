@@ -140,6 +140,7 @@ try {
     await page.getByLabel("Resize library").getAttribute("aria-valuenow"),
     "24",
   );
+  await page.screenshot({ path: ".local/light08.png" });
   await page.getByTitle("Toggle theme").click();
   await page.getByLabel("Navigation language").selectOption("en");
   await page.evaluate(() => document.fonts.ready);
@@ -161,6 +162,16 @@ try {
   }
   await page.getByTitle("AI Sync Doctor", { exact: true }).click();
   await page.waitForSelector(".matrix td");
+  assert.ok(
+    await page
+      .locator(".heat")
+      .evaluate(
+        (el) =>
+          el.querySelector("svg").getBoundingClientRect().width >=
+          el.clientWidth * 0.99,
+      ),
+  );
+  await page.evaluate(() => document.fonts.ready);
   if (fixture) {
     await page.waitForTimeout(260);
     await page.screenshot({ path: "samples/doctor.png" });

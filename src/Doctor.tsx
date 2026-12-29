@@ -275,7 +275,8 @@ export function Doctor({
                 <td>{l.chars.map((c) => c.pinyin).join(" ")}</td>
                 {p.targets.map((k) => (
                   <td key={k}>
-                    <input
+                    <textarea
+                      rows={2}
                       aria-label={k + " " + l.text}
                       dir="auto"
                       disabled={l.locked || p.locked}
