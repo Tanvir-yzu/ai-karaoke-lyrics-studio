@@ -49,70 +49,77 @@ try {
       },
       transformCallback: () => 1,
       invoke: async (cmd, args) =>
-        cmd === "project" && args.action === "list"
-          ? [{ name: "Reading exercise", id: "demo", updated: 1 }]
-          : cmd === "project" && args.action === "open"
-            ? fixture
-              ? {
-                  name: "Mandarin practice",
-                  id: "demo",
-                  lines: fixture.lines,
-                  audio: "voice",
-                  visual: "night",
-                  assets: [
-                    {
-                      id: "voice",
-                      name: "Mandarin · Huihui",
-                      kind: "audio",
-                      audio: {},
-                      dir: "/exercise",
-                      peaks: fixture.peaks,
-                      duration: fixture.duration,
-                      format: {},
-                    },
-                    {
-                      id: "night",
-                      name: "Night skyline",
-                      kind: "video",
-                      video: {},
-                      src: "/exercise/night.mp4",
-                      thumb: "/exercise/poster.jpg",
-                      peaks: [],
-                      duration: fixture.duration,
-                      format: {},
-                    },
-                  ],
-                }
-              : {
-                  name: "Reading exercise",
-                  id: "demo",
-                  lines: ["清晨", "你好", "明天"].map((text, i) => ({
-                    text,
-                    original: text,
-                    id: String(i),
-                    start: i * 1000000,
-                    end: (i + 1) * 1000000,
-                    locked: false,
-                    words: [],
-                    translations: {
-                      Bengali: ["ভোর", "হ্যালো", "আগামীকাল"][i],
-                      English: ["Morning", "Hello", "Tomorrow"][i],
-                    },
-                    chars: [...text].map((text, j) => ({
-                      id: String(i * 2 + j),
-                      lineId: String(i),
-                      text,
-                      start: i * 1000000 + j * 500000,
-                      end: i * 1000000 + (j + 1) * 500000,
-                      source: "estimated",
-                      locked: false,
-                      pinyin: "",
-                    })),
-                  })),
-                }
-            : args?.action === "studio_status"
-              ? null
-              : [],
+        cmd === "encoders"
+          ? ["libx264"]
+          : cmd === "levels"
+            ? {
+                seconds: window.shortAudio ? 1 : fixture.duration / 1e6,
+                peak: null,
+              }
+            : cmd === "project" && args.action === "list"
+              ? [{ name: "Reading exercise", id: "demo", updated: 1 }]
+              : cmd === "project" && args.action === "open"
+                ? fixture
+                  ? {
+                      name: "Mandarin practice",
+                      id: "demo",
+                      lines: fixture.lines,
+                      audio: "voice",
+                      visual: "night",
+                      assets: [
+                        {
+                          id: "voice",
+                          name: "Mandarin · Huihui",
+                          kind: "audio",
+                          audio: {},
+                          dir: "/exercise",
+                          peaks: fixture.peaks,
+                          duration: fixture.duration,
+                          format: {},
+                        },
+                        {
+                          id: "night",
+                          name: "Night skyline",
+                          kind: "video",
+                          video: {},
+                          src: "/exercise/night.mp4",
+                          thumb: "/exercise/poster.jpg",
+                          peaks: [],
+                          duration: fixture.duration,
+                          format: {},
+                        },
+                      ],
+                    }
+                  : {
+                      name: "Reading exercise",
+                      id: "demo",
+                      lines: ["清晨", "你好", "明天"].map((text, i) => ({
+                        text,
+                        original: text,
+                        id: String(i),
+                        start: i * 1000000,
+                        end: (i + 1) * 1000000,
+                        locked: false,
+                        words: [],
+                        translations: {
+                          Bengali: ["ভোর", "হ্যালো", "আগামীকাল"][i],
+                          English: ["Morning", "Hello", "Tomorrow"][i],
+                        },
+                        chars: [...text].map((text, j) => ({
+                          id: String(i * 2 + j),
+                          lineId: String(i),
+                          text,
+                          start: i * 1000000 + j * 500000,
+                          end: i * 1000000 + (j + 1) * 500000,
+                          source: "estimated",
+                          locked: false,
+                          pinyin: "",
+                        })),
+                      })),
+                    }
+                : args?.action === "studio_status"
+                  ? null
+                  : [],
       convertFileSrc: (p) => p,
     };
     window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
@@ -168,6 +175,30 @@ try {
   await page.getByText("Apply 1 reviewed").click();
   await page.locator(".doctor").getByText("Undo", { exact: true }).click();
   assert.equal(await page.locator(".matrix tbody tr").count(), 1);
+  if (fixture) {
+    await page.keyboard.press("Escape");
+    await page.getByTitle("Toggle beat at playhead").click();
+    assert.match(
+      await page.getByTitle("Toggle beat at playhead").innerText(),
+      /1$/,
+    );
+    await page.getByTitle("Zoom in").click();
+    await page
+      .getByRole("button", { name: "Export Video", exact: true })
+      .click();
+    await page.getByText("720×720", { exact: true }).click();
+    await page.waitForSelector("button:enabled:text('Render 2 full quality')");
+    assert.ok(await page.getByLabel("After export").isDisabled());
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => {
+      window.shortAudio = true;
+    });
+    await page
+      .getByRole("button", { name: "Export Video", exact: true })
+      .click();
+    await page.getByText("Audio is shorter", { exact: false }).waitFor();
+    assert.ok(await page.getByText("Render 1 full quality").isDisabled());
+  }
   assert.deepEqual(errors, []);
   console.log("Studio workflow passed");
 } finally {

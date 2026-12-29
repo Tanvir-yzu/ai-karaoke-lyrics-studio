@@ -59,6 +59,13 @@ export function checkGuide(p: Project, guide: string) {
   );
   return { vertical, overlays: overlays.length };
 }
+export function shortMix(seconds: number, masterUs: number) {
+  return (
+    !Number.isFinite(seconds) ||
+    seconds <= 0 ||
+    Math.round(seconds * S) + 50000 < masterUs
+  );
+}
 export function estimate(p: Project) {
   return Math.ceil((masterDuration(p) * (p.bitrate + 0.192)) / 8);
 }
@@ -138,7 +145,7 @@ export function Quality({
         end: duration,
       });
       if (!active) return;
-      if (seconds + 0.05 < duration)
+      if (shortMix(seconds, duration))
         throw Error("Audio is shorter than the master clock.");
       D(
         "Mix · " +

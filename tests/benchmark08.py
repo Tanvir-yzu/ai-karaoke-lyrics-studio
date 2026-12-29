@@ -33,6 +33,40 @@ def main():
         "compute": "float16" if device == "cuda" else "int8",
         "language": "zh",
     }
+    if "--english" in sys.argv:
+        import re
+
+        opts["language"] = "en"
+        prediction = w.transcribe(".local/reading08.wav", opts, lambda _: None)
+        target = [
+            "the",
+            "blue",
+            "train",
+            "crosses",
+            "a",
+            "quiet",
+            "valley",
+            "before",
+            "the",
+            "morning",
+            "fog",
+            "lifts",
+        ]
+        words = re.findall(
+            "[a-z]+", " ".join(l["text"] for l in prediction["lines"]).lower()
+        )
+        errors = distance(target, words)
+        print(
+            json.dumps(
+                {
+                    "words": len(target),
+                    "word_edits": errors,
+                    "wer": errors / len(target),
+                    "hypothesis": words,
+                }
+            )
+        )
+        return
     ref = "你好欢迎来到我们的音乐教室今天我们一起学习中文"
     for _ in range(2):
         result = w.transcribe(".local/audio.wav", opts, lambda _: None)

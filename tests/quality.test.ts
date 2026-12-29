@@ -1,5 +1,5 @@
 ﻿import { test, expect } from "vitest";
-import { outputs, estimate, checkGuide } from "../src/Quality";
+import { outputs, estimate, checkGuide, shortMix } from "../src/Quality";
 import { fresh, type Asset, S } from "../src/model";
 test("batch preserves master, preview uses capped duration, even aspect and size budget", () => {
   const p = {
@@ -28,4 +28,11 @@ test("guide detects an overlay anchor under the Reels controls", () => {
   } as (typeof p.layers)[number]);
   expect(checkGuide(p, "Reels").overlays).toBe(1);
   expect(checkGuide(p, "General").overlays).toBe(0);
+});
+
+test("preflight compares measured seconds to project microseconds with a 50 ms tolerance", () => {
+  expect(shortMix(9.907937, 9907937)).toBe(false);
+  expect(shortMix(9.95, 10 * S)).toBe(false);
+  expect(shortMix(9.94, 10 * S)).toBe(true);
+  expect(shortMix(Number.NaN, 10 * S)).toBe(true);
 });

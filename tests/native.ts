@@ -200,7 +200,28 @@ async function main() {
     throw Error("Playback clock mismatch");
   await (await import("./interaction")).exerciseTimeline();
   store.load(restored);
+  progress("Testing export preflight");
+  const exportButton = Array.from(
+    document.querySelectorAll("header button"),
+  ).find((b) => b.textContent?.includes("Export Video")) as HTMLButtonElement;
+  exportButton.click();
+  for (let i = 0; i < 200; i++) {
+    const ready = Array.from(
+      document.querySelectorAll(".modal button:enabled"),
+    ).some((b) => b.textContent?.includes("Render 1 full quality"));
+    if (ready) break;
+    if (i === 199)
+      throw Error(
+        "Native preflight failed " +
+          document.querySelector(".modal [role=status]")?.textContent,
+      );
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  document
+    .querySelector<HTMLButtonElement>('[aria-label="Close dialog"]')!
+    .click();
   const results = [
+    "Export preflight passed",
     skipAlignment
       ? "Timeline passed · alignment skipped"
       : "Timeline and timing pass",
