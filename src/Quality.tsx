@@ -5,6 +5,7 @@ import { masterDuration, S, type Project } from "./model";
 import { mix } from "./Layers";
 import { masterFor } from "./effects";
 import { inspect } from "./diagnose";
+import { safeInsets } from "./paint";
 import { routes } from "./Publisher";
 import { loadFonts } from "./services";
 export const sizes = [
@@ -27,6 +28,36 @@ export function outputs(p: Project, sizes: string[], preview = false) {
       masterEnd: preview ? Math.min(masterDuration(p), 10 * S) : p.masterEnd,
     };
   });
+}
+export function checkGuide(p: Project, guide: string) {
+  const [right, bottom] = safeInsets(guide);
+  const { width, height, style: s } = p,
+    u = Math.min(width, height) / 1080,
+    m = s.margin * u;
+  const top =
+    (s.showVideo
+      ? Math.min((height * s.videoHeight) / 100, height * 0.9 - 2.5 * m)
+      : 0) +
+    1.5 * m;
+  const slot = (height - top - m) / s.rows;
+  const baseline =
+    top +
+    (Math.min(p.lines.length, s.rows) - 1) * slot +
+    (slot * s.textY) / 100;
+  const vertical =
+    p.lines.length > 0 &&
+    (baseline > height * (1 - bottom) ||
+      top + (slot * s.textY) / 100 < height * 0.08);
+  const overlays = p.layers.filter(
+    (l) =>
+      l.visible &&
+      ["text", "image", "video"].includes(l.kind) &&
+      (l.x < 8 ||
+        l.x > 100 * (1 - right) ||
+        l.y < 8 ||
+        l.y > 100 * (1 - bottom)),
+  );
+  return { vertical, overlays: overlays.length };
 }
 export function estimate(p: Project) {
   return Math.ceil((masterDuration(p) * (p.bitrate + 0.192)) / 8);
@@ -57,6 +88,7 @@ export function Quality({
         const rows = inspect(item, duration);
         return {
           name: item.width + "×" + item.height,
+          guide: checkGuide(item, localStorage.safeGuide),
           errors: rows.filter((r) => r.errors.length).length,
           wrap: rows.filter((r) => r.warnings.some((w) => w.includes("wrap")))
             .length,
@@ -184,12 +216,28 @@ export function Quality({
         <div key={w.name}>
           {w.name} · {w.errors} timing or text issues · {w.wrap} possible
           subtitle wraps
+          {(w.guide.vertical || w.guide.overlays > 0) && (
+            <small style={{ color: "var(--warning)" }}>
+              {localStorage.safeGuide || "General"} guide ·{" "}
+              {w.guide.vertical ? "Check outer lyric rows · " : ""}
+              {w.guide.overlays} overlay centers outside
+            </small>
+          )}
         </div>
       ))}
+      {p.layers.some(
+        (l) =>
+          l.end > duration || l.end <= l.start || l.start < 0 || l.offset < 0,
+      ) && (
+        <p>
+          Some clips exceed the master bounds. Review the timeline before
+          rendering.
+        </p>
+      )}
       {!p.lines.length && <p>No timed lyrics.</p>}
       <small>
-        Check the safe area in preview. Captions may enter the outer 8% when the
-        project margin is small.
+        Settings offers approximate Shorts and Reels guides. Verify margins in
+        preview before export.
       </small>
       <B
         disabled={disabled}

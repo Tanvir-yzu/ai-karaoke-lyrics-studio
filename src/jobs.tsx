@@ -2,7 +2,19 @@ import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useStudio } from "./model";
 import { Button } from "./components/ui/button";
+import { z } from "zod";
+const dimension = z.int().min(128).max(3840).multipleOf(2);
+export const renderPreset = z.object({
+  width: dimension,
+  height: dimension,
+  fps: z.union([z.literal(24), z.literal(25), z.literal(30), z.literal(60)]),
+  bitrate: z.int().min(1).max(100),
+  masterEnd: z.int().min(0).max(14400000000),
+  encoder: z.enum(["libx264", "libx265", "h264_nvenc", "h264_amf", "h264_qsv"]),
+});
+type Preset = z.infer<typeof renderPreset>;
 type Job = {
+  preset?: Preset;
   id: string;
   project: string;
   kind: string;
@@ -40,11 +52,13 @@ export async function stage<T>(
   run: () => Promise<T>,
   chain = false,
   model?: string,
+  preset?: Preset,
 ) {
   const project = useStudio.getState().p.id;
   const id = await job<string>("enqueue", {
     kind,
     model,
+    preset,
     asset: useStudio.getState().p.audio,
     project,
     dependency: chain ? last || null : null,
@@ -77,7 +91,7 @@ export function Jobs({
   retry,
   fail,
 }: {
-  retry: (k: string, model?: string) => void;
+  retry: (k: string, model?: string, preset?: Preset) => void;
   fail: (e: unknown) => void;
 }) {
   const [items, set] = useState<Job[]>([]),
@@ -95,7 +109,9 @@ export function Jobs({
       {items.map((j) => (
         <div className="row card" key={j.id}>
           <div className="grow">
-            {j.kind} · {j.state}
+            {j.kind} · {j.state}{" "}
+            {j.preset &&
+              j.preset.width + "×" + j.preset.height + " · " + j.preset.encoder}
             <small>
               {new Date(j.created * 1000).toLocaleString()} {j.progress}
             </small>
@@ -132,7 +148,11 @@ export function Jobs({
                       )
                     )
                       return;
-                    retry(j.kind, j.model);
+                    retry(
+                      j.kind,
+                      j.model,
+                      j.preset ? renderPreset.parse(j.preset) : undefined,
+                    );
                   } catch (e) {
                     fail(e);
                   }
@@ -148,6 +168,28 @@ export function Jobs({
 }
 
 export function ResultCache({ fail }: { fail: (e: unknown) => void }) {
+  const [preview, P] = useState<{
+    count: number;
+    bytes: number;
+    token: string;
+  }>();
+  async function cleanup(remove: boolean) {
+    const { past, p, future } = useStudio.getState();
+    const live = Array.from(
+      new Set(
+        [...past, p, ...future].flatMap((p) => p.assets.map((a) => a.id)),
+      ),
+    );
+    const result = await invoke<{
+      count: number;
+      bytes: number;
+      token: string;
+    }>("project", {
+      action: remove ? "mix_cleanup" : "mix_preview",
+      data: { live, token: preview?.token },
+    });
+    P(remove ? undefined : result);
+  }
   const [stats, set] = useState<{ count: number; bytes: number }>();
   const refresh = () =>
     invoke<{ count: number; bytes: number }>("project", {
@@ -158,23 +200,47 @@ export function ResultCache({ fail }: { fail: (e: unknown) => void }) {
     void refresh().catch(fail);
   }, []);
   return (
-    <div className="row">
-      <span className="grow">
-        AI result cache ·{" "}
-        {stats
-          ? stats.count + " entries · " + (stats.bytes / 1e6).toFixed(2) + " MB"
-          : "Checking…"}
-      </span>
-      <Button
-        disabled={!stats?.count}
-        onClick={() =>
-          invoke("project", { action: "clear_results", data: {} })
-            .then(refresh)
-            .catch(fail)
-        }
-      >
-        Clear results
-      </Button>
-    </div>
+    <>
+      <div className="row">
+        <Button onClick={() => cleanup(false).catch(fail)}>
+          Preview unused mixes
+        </Button>
+        {preview && (
+          <>
+            <small>
+              {preview.count} disposable mixes ·{" "}
+              {(preview.bytes / 2 ** 20).toFixed(1)} MiB
+            </small>
+            <Button
+              disabled={!preview.count}
+              onClick={() => cleanup(true).catch(fail)}
+            >
+              Remove mixes
+            </Button>
+          </>
+        )}
+      </div>
+      <div className="row">
+        <span className="grow">
+          AI result cache ·{" "}
+          {stats
+            ? stats.count +
+              " entries · " +
+              (stats.bytes / 1e6).toFixed(2) +
+              " MB"
+            : "Checking…"}
+        </span>
+        <Button
+          disabled={!stats?.count}
+          onClick={() =>
+            invoke("project", { action: "clear_results", data: {} })
+              .then(refresh)
+              .catch(fail)
+          }
+        >
+          Clear results
+        </Button>
+      </div>
+    </>
   );
 }

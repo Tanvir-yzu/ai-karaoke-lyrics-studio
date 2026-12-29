@@ -148,6 +148,29 @@ async function main() {
     JSON.stringify(lines.map((x) => x.text))
   )
     throw Error("Project mismatch");
+  const preset = {
+    width: 720,
+    height: 720,
+    encoder: "libx264",
+    fps: 30,
+    masterEnd: 1200000,
+    bitrate: 4,
+  };
+  const job = await invoke<string>("job", {
+    action: "enqueue",
+    data: { kind: "render", project: moved.id, preset },
+  });
+  await invoke("job", { action: "cancelled", data: { id: job } });
+  const jobs = await invoke<{ id: string; preset?: typeof preset }[]>("job", {
+    action: "list",
+    data: {},
+  });
+  if (jobs.find((j) => j.id === job)?.preset?.width !== 720)
+    throw Error("Missing job recovery settings");
+  const preview = await project<{ count: number }>("mix_preview", {
+    live: [moved.audio],
+  });
+  if (preview.count < 0) throw Error("Missing cleanup preview");
   store.load(restored);
   progress("Testing playback");
   await new Promise((r) => setTimeout(r, 750));

@@ -85,6 +85,7 @@ import { Timeline, Wave } from "./Timeline";
 import {
   Jobs,
   ResultCache,
+  renderPreset,
   pipeline,
   stopJob,
   stage,
@@ -135,7 +136,13 @@ function Studio() {
       masterDuration(p) || (visual?.kind === "video" ? visual.duration : 0),
     selected = p.lines.find((l) => l.id === id),
     live = p.lines.find((l) => active(l, time));
-  const close = () => Open(""),
+  const close = () => {
+      if (modal === "AI Sync Doctor" && loop) {
+        Loop(false);
+        audio.current?.pause();
+      }
+      Open("");
+    },
     fail = (e: unknown) => Msg(String(e instanceof Error ? e.message : e));
   const mixKey = JSON.stringify({ clips: mix(p), master: masterFor(p) }),
     [mixed, Mixed] = useState(""),
@@ -304,8 +311,26 @@ function Studio() {
     return () => clearTimeout(timer);
   }, [p, autoSave]);
   useEffect(() => {
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
+    if (dialog && !dialog.contains(document.activeElement)) dialog.focus();
     const fn = listen("files", () => importFiles(true));
     const keys = (e: KeyboardEvent) => {
+      if (dialog && e.key === "Tab") {
+        const controls = Array.from(
+          dialog.querySelectorAll<HTMLElement>(
+            'button:enabled,input:enabled,textarea:enabled,select:enabled,summary,[tabindex="0"]',
+          ),
+        ).filter((el) => el.getClientRects().length);
+        const edge = e.shiftKey ? controls[0] : controls.at(-1);
+        if (
+          document.activeElement === edge ||
+          document.activeElement === dialog
+        ) {
+          e.preventDefault();
+          (e.shiftKey ? controls.at(-1) : controls[0])?.focus();
+        }
+        return;
+      }
       if (e.ctrlKey && e.code === "KeyK" && !busy && !modal) {
         e.preventDefault();
         open("Commands");
@@ -328,7 +353,10 @@ function Studio() {
         persist().catch(fail);
       }
       if (modal) return;
-      if (e.code === "Space") {
+      if (
+        e.code === "Space" &&
+        !(e.target as HTMLElement).closest("button,summary")
+      ) {
         e.preventDefault();
         play();
       }
@@ -345,7 +373,7 @@ function Studio() {
       void fn.then((f) => f());
       window.removeEventListener("keydown", keys);
     };
-  }, [p, busy, modal, msg, speed]);
+  }, [p, busy, modal, msg, speed, loop]);
   useEffect(() => {
     let raf = 0;
     let last = -1;
@@ -770,8 +798,22 @@ function Studio() {
       if (!p.targets.length) throw Error("Choose a target language");
       for (const target of p.targets) {
         if (cancel.current) return;
+        const existing = rows.filter(
+          (l) => eligible(l) && l.translations[target]?.trim(),
+        );
+        const replace =
+          existing.length > 0 &&
+          confirm(
+            "Replace " +
+              existing.length +
+              " existing " +
+              target +
+              " translations? Cancel keeps these translations and fills only empty fields.",
+          );
         const pending = rows
-          .filter(eligible)
+          .filter(
+            (l) => eligible(l) && (replace || !l.translations[target]?.trim()),
+          )
           .map(({ id, text }) => ({ id, text }));
         for (let start = 0; start < pending.length; start += 24) {
           const data = pending.slice(start, start + 24);
@@ -832,7 +874,8 @@ function Studio() {
           edit({ lines: rows });
           await persist(useStudio.getState().p);
         }
-        if (!pending.length) throw Error("No unlocked lines");
+        if (!pending.length)
+          Msg("No eligible untranslated lines for " + target);
       }
     }
   }
@@ -862,16 +905,22 @@ function Studio() {
       const paths: string[] = [];
       for (const item of items) {
         if (cancel.current) throw Error("Export cancelled");
-        const path = await stage("render", async () => {
-          const path = await render(
-            item,
-            (label) =>
-              Busy(paths.length + 1 + "/" + items.length + " · " + label),
-            () => cancel.current,
-          );
-          if (!path) throw Error("Export cancelled");
-          return path;
-        });
+        const path = await stage(
+          "render",
+          async () => {
+            const path = await render(
+              item,
+              (label) =>
+                Busy(paths.length + 1 + "/" + items.length + " · " + label),
+              () => cancel.current,
+            );
+            if (!path) throw Error("Export cancelled");
+            return path;
+          },
+          false,
+          undefined,
+          renderPreset.parse(item),
+        );
         paths.push(path);
         if (path) {
           Msg("Validated MP4 · " + paths.join(" · "));
@@ -1183,7 +1232,7 @@ function Studio() {
         <div className="stack">
           <Jobs
             fail={fail}
-            retry={(k, model) => {
+            retry={(k, model, preset) => {
               close();
               if (k === "download" && model) {
                 if (
@@ -1197,7 +1246,25 @@ function Studio() {
                     await worker("download", { model });
                   });
               } else if (k === "import") importFiles();
-              else if (k === "render") exportVideo();
+              else if (k === "render" && preset) {
+                if (preset.masterEnd > (song?.duration || 0))
+                  return fail(
+                    "Original duration no longer fits. Review export settings.",
+                  );
+                if (
+                  confirm(
+                    "Retry this output on the current project? " +
+                      preset.width +
+                      "×" +
+                      preset.height +
+                      " · " +
+                      preset.fps +
+                      " fps · " +
+                      preset.encoder,
+                  )
+                )
+                  doExport(routes[0], [{ ...p, ...preset }]);
+              } else if (k === "render") exportVideo();
               else process(k);
             }}
           />
@@ -1650,6 +1717,9 @@ function Studio() {
         >
           <section
             role="dialog"
+            aria-modal="true"
+            aria-label={modal}
+            tabIndex={-1}
             className={
               "panel modal" +
               (modal === "AI Sync Doctor" ? " wide" : "") +
@@ -1670,6 +1740,13 @@ function Studio() {
         <div className="veil">
           <div className="panel row busy">
             <LoaderCircle className="animate-spin" />
+            {busy.includes("Encoding ") && (
+              <progress
+                aria-label="Render progress"
+                value={Number(busy.match(/Encoding (\d+)/)?.[1] || 0)}
+                max={Number(busy.match(/(\d+) frames/)?.[1] || 1)}
+              />
+            )}
             {busy}
             {!busy.startsWith("Installing") &&
               !busy.startsWith("Testing") &&

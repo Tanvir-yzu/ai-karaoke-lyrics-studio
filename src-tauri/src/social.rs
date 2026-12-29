@@ -477,6 +477,7 @@ pub(crate) mod tests {
         migrate(&db).unwrap();
         Studio {
             _ownership: None,
+            warm: Default::default(),
             root: root.to_owned(),
             resources: Path::new(env!("CARGO_MANIFEST_DIR"))
                 .parent()

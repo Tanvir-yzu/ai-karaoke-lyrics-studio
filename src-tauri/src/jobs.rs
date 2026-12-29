@@ -37,7 +37,7 @@ fn transition(db: &Connection, key: &str, to: &str, note: &str) -> R<bool> {
         }
     }
     db.execute(
-        "UPDATE jobs SET state=?,progress=?,updated=unixepoch() WHERE id=?",
+        "UPDATE jobs SET state=?1,progress=CASE WHEN ?2='' AND ?1 IN ('failed','cancelled','cancelling') THEN progress ELSE ?2 END,updated=unixepoch() WHERE id=?",
         params![if to == "progress" { &old } else { to }, note, key],
     )
     .map_err(err)?;
@@ -63,7 +63,7 @@ pub fn job(s: State<Studio>, action: String, data: V) -> R<V> {
             Ok(json!(raw.map(hash) != old))
         }
         "list" => {
-            let mut q=db.prepare("SELECT json_object('id',id,'project',project,'model',model,'asset',asset,'revision',revision,'kind',kind,'state',state,'dependency',dependency,'progress',progress,'created',created) FROM jobs ORDER BY rowid DESC LIMIT 200").map_err(err)?;
+            let mut q=db.prepare("SELECT json_object('id',id,'project',project,'model',model,'asset',asset,'revision',revision,'preset',json(preset),'kind',kind,'state',state,'dependency',dependency,'progress',progress,'created',created) FROM jobs ORDER BY rowid DESC LIMIT 200").map_err(err)?;
             let entries = q
                 .query_map([], |r| r.get::<_, String>(0))
                 .map_err(err)?
@@ -134,10 +134,16 @@ pub fn job(s: State<Studio>, action: String, data: V) -> R<V> {
                 })
                 .ok()
                 .map(hash);
+            let preset = if kind == "render" && data["preset"].is_object() {
+                let p = &data["preset"];
+                Some(json!({"width":p["width"].as_u64(),"height":p["height"].as_u64(),"fps":p["fps"].as_u64(),"bitrate":p["bitrate"].as_u64(),"masterEnd":p["masterEnd"].as_u64(),"encoder":p["encoder"].as_str().filter(|x|x.len()<24)}).to_string())
+            } else {
+                None
+            };
             let key = id();
             db.execute(
-                "INSERT INTO jobs(id,project,kind,state,dependency,model,asset,revision) VALUES(?,?,?,'queued',?,?,?,?)",
-                params![key, project, kind, dep,model,asset,revision],
+                "INSERT INTO jobs(id,project,kind,state,dependency,model,asset,revision,preset) VALUES(?,?,?,'queued',?,?,?,?,?)",
+                params![key, project, kind, dep,model,asset,revision,preset],
             ).map_err(err)?;
             Ok(json!(key))
         }

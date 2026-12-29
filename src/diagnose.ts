@@ -38,7 +38,7 @@ export function inspect(p: Project, duration: number) {
     const errors: string[] = [],
       warnings: string[] = [],
       score = minimum(l);
-    if (!valid(l) || l.end > duration)
+    if (!valid(l) || (duration > 0 && l.end > duration))
       errors.push("Missing or invalid cue bounds");
     if (l.start < lastEnd) errors.push("Overlap");
     if (valid(l)) lastEnd = Math.max(lastEnd, l.end);

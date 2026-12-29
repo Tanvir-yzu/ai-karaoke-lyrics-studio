@@ -1,4 +1,5 @@
-﻿import { createServer } from "vite";
+﻿import { writeFileSync } from "node:fs";
+import { createServer } from "vite";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 const token = randomUUID();
@@ -14,20 +15,30 @@ const server = await createServer({
       enforce: "pre",
       transform(code, id) {
         if (id.replaceAll("\\", "/").endsWith("/tests/native.ts"))
-          return code.replace(
-            "document.title = s;",
-            'document.title = s;if(/^(PASS|FAIL)/.test(s)) fetch("/' +
-              token +
-              '",{method:"POST",body:s});',
-          );
+          return code
+            .replace(
+              "store.load(restored);",
+              'store.load(restored);await fetch("/' +
+                token +
+                '",{method:"POST",body:JSON.stringify({lines:restored.lines,peaks:a.peaks,duration:a.duration})});',
+            )
+            .replace(
+              "document.title = s;",
+              'document.title = s;if(/^(PASS|FAIL)/.test(s)) fetch("/' +
+                token +
+                '",{method:"POST",body:s});',
+            );
       },
       configureServer(vite) {
         vite.middlewares.use("/" + token, (req, res) => {
           let body = "";
+          req.setEncoding("utf8");
           req.on("data", (s) => (body += s));
           req.on("end", () => {
             res.end();
-            done(body);
+            if (body.startsWith("{"))
+              writeFileSync(".local/studio-fixture.json", body);
+            else done(body);
           });
         });
       },

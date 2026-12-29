@@ -102,7 +102,8 @@ export function Layers({
     [mark, M] = useState<number>(),
     [beats, BT] = useState(true),
     [snap, N] = useState(true),
-    [ripple, R] = useState(false);
+    [ripple, R] = useState(false),
+    [rippleLanes, RL] = useState<string[]>([]);
   const list = p.layers,
     clip = list.find((x) => x.id === selected),
     lanes = Array.from(new Set(list.map(laneOf))),
@@ -218,7 +219,10 @@ export function Layers({
           list
             .filter((l) => l !== clip)
             .map((l) =>
-              ripple && !l.locked && l.start >= clip.end
+              ripple &&
+              (!rippleLanes.length || rippleLanes.includes(laneOf(l))) &&
+              !l.locked &&
+              l.start >= clip.end
                 ? moveClip(
                     l,
                     l.start - clip.end + clip.start,
@@ -300,12 +304,15 @@ export function Layers({
           ) - anchor;
       }
       const lane = document
-        .elementFromPoint(ev.clientX, ev.clientY)
-        ?.closest<HTMLElement>("[data-lane]")?.dataset.lane;
+        .elementsFromPoint(ev.clientX, ev.clientY)
+        .find((x) => x.hasAttribute("data-lane"))
+        ?.getAttribute("data-lane");
       const target =
         !left && !right && lane && lane !== laneOf(l)
           ? list.find((x) => laneOf(x) === lane)
           : undefined;
+      if (target && list.some((x) => laneOf(x) === lane && x.locked))
+        return fail("Destination track is locked");
       if (!delta && !target) {
         seek(l.start);
         return;
@@ -375,6 +382,27 @@ export function Layers({
           <input type="checkbox" checked={ripple} onChange={() => R(!ripple)} />{" "}
           Ripple delete
         </label>
+        {ripple && (
+          <button
+            onClick={() =>
+              RL(
+                rippleLanes.length
+                  ? []
+                  : Array.from(
+                      new Set(
+                        list
+                          .filter((x) => group.includes(x.id) || x === clip)
+                          .map(laneOf),
+                      ),
+                    ),
+              )
+            }
+          >
+            {rippleLanes.length
+              ? "Reset ripple group (" + rippleLanes.length + ")"
+              : "Group selected lanes"}
+          </button>
+        )}
         <label>
           <input type="checkbox" checked={beats} onChange={() => BT(!beats)} />
           Beats
@@ -493,7 +521,7 @@ export function Layers({
                 {k}
                 <input
                   type="number"
-                  step=".01"
+                  step=".000001"
                   value={clip[k] / S}
                   onChange={(e) => {
                     const n = Math.round(+e.target.value * S);
@@ -504,7 +532,17 @@ export function Layers({
                       (k === "end" && n <= clip.start)
                     )
                       return;
-                    change(clip, { [k]: n });
+                    if (!Number.isSafeInteger(n)) return;
+                    if (k === "start") {
+                      try {
+                        change(
+                          clip,
+                          moveClip(clip, n, clip.end, duration, true),
+                        );
+                      } catch (e) {
+                        fail(e);
+                      }
+                    } else change(clip, { [k]: n });
                   }}
                 />
               </label>
@@ -588,6 +626,19 @@ export function Layers({
                   return (
                     <div
                       key={l.id}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={
+                        l.kind + " " + l.start + " to " + l.end + " µs"
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          D(l.id);
+                          seek(l.start);
+                        }
+                      }}
                       className={
                         "clip " +
                         (l === clip || group.includes(l.id) ? "chosen" : "")

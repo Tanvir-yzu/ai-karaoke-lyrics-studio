@@ -217,7 +217,12 @@ export function Editor({
       </div>
       <label>
         Lyrics
-        <input autoFocus value={text} onChange={(e) => T(e.target.value)} />
+        <input
+          dir="auto"
+          autoFocus
+          value={text}
+          onChange={(e) => T(e.target.value)}
+        />
       </label>
       {line && <small>Original · {line.original}</small>}
       <div className="row">
@@ -238,6 +243,7 @@ export function Editor({
         <label key={k}>
           {k}
           <input
+            dir="auto"
             value={l.translations[k] || ""}
             onChange={(e) =>
               L({

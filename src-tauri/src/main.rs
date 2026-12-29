@@ -9,6 +9,7 @@ mod mix;
 mod network;
 mod publish_queue;
 mod publisher;
+mod recovery;
 mod security;
 mod social;
 mod updates;
@@ -109,7 +110,7 @@ fn migrate(db: &Connection) -> R<()> {
     let version: i64 = db
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .map_err(err)?;
-    if version > 4 {
+    if version > 5 {
         return Err("Database requires a newer version".into());
     }
     db.execute_batch("PRAGMA journal_mode=WAL;PRAGMA foreign_keys=ON;")
@@ -130,6 +131,10 @@ fn migrate(db: &Connection) -> R<()> {
         db.execute_batch(include_str!("../migrations/004.sql"))
             .map_err(err)?;
     }
+    if version < 5 {
+        db.execute_batch(include_str!("../migrations/005.sql"))
+            .map_err(err)?;
+    }
     updates::init(db)?;
     publish_queue::recover(db)?;
     social::init(db)?;
@@ -141,6 +146,7 @@ fn project(s: State<Studio>, action: String, data: V) -> R<V> {
     let mut db = s.db.lock().map_err(err)?;
     let key = data["id"].as_str().unwrap_or("");
     match action.as_str() {
+        "mix_preview"|"mix_cleanup"=>recovery::mixes(&s,&db,data,action=="mix_cleanup"),
         "studio_status" => {
             let renders = db.query_row("SELECT count(*) FROM jobs WHERE kind='render' AND state IN ('queued','running','cancelling')", [], |r| r.get::<_,u64>(0)).map_err(err)?;
             Ok(json!({"free":updates::available(&s.root).ok(),"renders":renders}))
@@ -594,7 +600,7 @@ mod tests {
         assert_eq!(
             db.query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
                 .unwrap(),
-            4
+            5
         )
     }
 }

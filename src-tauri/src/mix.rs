@@ -130,6 +130,14 @@ pub async fn render(
         return Err("Mix failed. Check media and separated stems.".into());
     }
     tmp.persist(&dest).map_err(err)?;
+    let bytes = fs::metadata(&dest).map_err(err)?.len();
+    s.db.lock()
+        .map_err(err)?
+        .execute(
+            "INSERT OR REPLACE INTO mix_cache(key,asset,bytes) VALUES(?,?,?)",
+            params![key, asset, bytes],
+        )
+        .map_err(err)?;
     Ok(dest)
 }
 #[cfg(test)]

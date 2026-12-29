@@ -2,6 +2,7 @@ import io
 import json
 import sys
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 
@@ -83,9 +84,10 @@ def test_quality():
         social.select(formats, "video", 2160)
 
 
+
 class Response(io.BytesIO):
     status = 200
-    headers = {"Content-Length": "6", "ETag": "tag"}
+    headers: ClassVar = {"Content-Length": "6", "ETag": "tag"}
 
 
 def test_resume(monkeypatch, tmp_path, capsys):

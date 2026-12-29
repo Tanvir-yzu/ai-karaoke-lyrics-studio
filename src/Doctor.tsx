@@ -148,7 +148,17 @@ export function Doctor({
           seek((duration * (e.clientX - r.left)) / r.width);
         }}
       >
-        <Wave peaks={song?.peaks || []} />
+        <div
+          style={{
+            width:
+              song && duration
+                ? (song.duration / duration) * 100 + "%"
+                : "100%",
+            height: "100%",
+          }}
+        >
+          <Wave peaks={song?.peaks || []} />
+        </div>
         {duration > 0 &&
           report.map(({ l, score, low }) => (
             <i

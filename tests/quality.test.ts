@@ -1,5 +1,5 @@
 ﻿import { test, expect } from "vitest";
-import { outputs, estimate } from "../src/Quality";
+import { outputs, estimate, checkGuide } from "../src/Quality";
 import { fresh, type Asset, S } from "../src/model";
 test("batch preserves master, preview uses capped duration, even aspect and size budget", () => {
   const p = {
@@ -16,4 +16,16 @@ test("batch preserves master, preview uses capped duration, even aspect and size
     height: 640,
   });
   expect(p.masterEnd).toBe(0);
+});
+
+test("guide detects an overlay anchor under the Reels controls", () => {
+  const p = fresh();
+  p.layers.push({
+    kind: "image",
+    visible: true,
+    x: 90,
+    y: 70,
+  } as (typeof p.layers)[number]);
+  expect(checkGuide(p, "Reels").overlays).toBe(1);
+  expect(checkGuide(p, "General").overlays).toBe(0);
 });

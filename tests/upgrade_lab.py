@@ -34,7 +34,7 @@ env["CI"] = "true"
 env["CARGO_TARGET_DIR"] = str(root / ".local/upgrade-target")
 env["CARGO_BUILD_JOBS"] = "4"
 env["KF_BUILD_MODE"] = "Upgrade test"
-before, after = "0.6.99", "0.7.0"
+before, after = "0.7.1", "0.8.0"
 
 
 def run(args, **kwargs):
@@ -164,7 +164,7 @@ pub fn lab(app:AppHandle) {
     tauri::async_runtime::spawn(async move {
         let s=app.state::<Studio>();
         let result=async {
-            if VERSION=="0.6.99" {
+            if VERSION=="0.7.1" {
                 db(&s)?.execute("INSERT INTO projects VALUES('qa','Upgrade fixture','{}',1)",[]).map_err(err)?;
                 let update=app.updater_builder().configure_client(|c|c.https_only(true).no_proxy().tls_certs_merge([lab_http::Certificate::from_pem(include_bytes!("../lab.crt")).unwrap()])).build().map_err(err)?.check().await.map_err(err)?.ok_or("Missing update")?;
                 let raw=update.raw_json;

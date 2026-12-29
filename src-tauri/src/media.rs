@@ -177,19 +177,32 @@ pub(super) async fn prepare(s: &Studio, paths: Vec<PathBuf>, extensions: &[&str]
                 .ok_or("No audio duration")?
                 .parse()
                 .map_err(err)?;
-            report("Measuring waveform")?;
-            let bytes =
-                run(input(s, &wav).args(["-ac", "1", "-ar", "1000", "-f", "s16le", "pipe:1"]))
-                    .await?;
-            for part in bytes.chunks(2 * (bytes.len() / 8000).max(1)) {
-                peaks.push(
-                    part.as_chunks::<2>()
-                        .0
-                        .iter()
-                        .map(|b| i16::from_le_bytes([b[0], b[1]]).unsigned_abs())
-                        .max()
-                        .unwrap_or(0),
-                )
+            let checkpoint = dir.join("waveform-v1.json");
+            if checkpoint.metadata().is_ok_and(|m| m.len() < 100000) {
+                peaks = fs::read(&checkpoint)
+                    .ok()
+                    .and_then(|b| serde_json::from_slice::<Vec<u16>>(&b).ok())
+                    .filter(|v| v.len() <= 8001)
+                    .unwrap_or_default();
+            }
+            if peaks.is_empty() {
+                report("Measuring waveform")?;
+                let bytes =
+                    run(input(s, &wav).args(["-ac", "1", "-ar", "1000", "-f", "s16le", "pipe:1"]))
+                        .await?;
+                for part in bytes.chunks(2 * (bytes.len() / 8000).max(1)) {
+                    peaks.push(
+                        part.as_chunks::<2>()
+                            .0
+                            .iter()
+                            .map(|b| i16::from_le_bytes([b[0], b[1]]).unsigned_abs())
+                            .max()
+                            .unwrap_or(0),
+                    )
+                }
+                let mut tmp = tempfile::NamedTempFile::new_in(&dir).map_err(err)?;
+                serde_json::to_writer(tmp.as_file_mut(), &peaks).map_err(err)?;
+                tmp.persist(&checkpoint).map_err(err)?;
             }
         }
         let thumb = dir.join("thumb.jpg");

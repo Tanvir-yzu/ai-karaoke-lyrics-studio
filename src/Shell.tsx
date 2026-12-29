@@ -194,8 +194,10 @@ export function Rail({
 }
 export function Palette({ open }: { open: Open }) {
   const [q, Q] = useState(""),
-    items = [...nav, "Export video"].filter((n) =>
-      n.toLowerCase().includes(q.trim().toLowerCase()),
+    items = [...nav, "Export video"].filter((n, i) =>
+      [n, labels[localStorage.locale]?.[i] || ""].some((s) =>
+        s.toLowerCase().includes(q.trim().toLowerCase()),
+      ),
     );
   return (
     <div className="stack">
@@ -241,11 +243,11 @@ export function StatusBar({
   }, []);
   return (
     <footer className="row">
-      <button onClick={() => open("Commands")}>⌘ Commands · Ctrl+K</button>
+      <button onClick={() => open("Commands")}>Commands · Ctrl+K</button>
       <strong>{tab}</strong>
       <div className="grow" />
       <button onClick={() => open("AI Model Manager")}>
-        AI · {device.toUpperCase()}
+        {device === "cuda" ? "GPU · CUDA" : "AI · " + device.toUpperCase()}
       </button>
       <span>Renders · {health?.renders ?? "—"}</span>
       <span

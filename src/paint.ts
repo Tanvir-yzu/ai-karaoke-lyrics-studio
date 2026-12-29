@@ -241,6 +241,29 @@ export function paint(
       }
       for (const [r, row] of rows.entries()) {
         const baseline = size * (r * pitch + (s.pinyin ? 1.37 : 0.68));
+        // Joined scripts need a single shaping pass. Keep the full line intact
+        // when a character-by-character pass would break joining or bidi order.
+        const phrase = l.chars
+          .slice(row.start, row.end)
+          .map((c) => c.text)
+          .join("");
+        if (/[֐-ࣿ]/u.test(phrase)) {
+          if (channels.has("hanzi") && s.showText) {
+            ctx.save();
+            font(size, true);
+            ctx.direction = /^[^\p{L}]*[֐-ࣿ]/u.test(phrase) ? "rtl" : "ltr";
+            ctx.fillStyle = !s.highlight
+              ? s.text
+              : on
+                ? s.active
+                : t >= l.end
+                  ? s.completed
+                  : s.upcoming;
+            ctx.fillText(phrase, 0, baseline, w - 2 * m - 6 * u);
+            ctx.restore();
+          }
+          continue;
+        }
         let x = (-row.width * size) / 2;
         for (let j = row.start; j < row.end; j++) {
           const c = l.chars[j];
@@ -365,15 +388,17 @@ export function paint(
     ctx.setLineDash([12 * u, 8 * u]);
     ctx.strokeStyle = "#fb527f";
     ctx.lineWidth = 2 * u;
-    const [right, bottom] =
-      safe === "Shorts"
-        ? [0.18, 0.22]
-        : safe === "Reels"
-          ? [0.16, 0.25]
-          : [0.08, 0.08];
+    const [right, bottom] = safeInsets(safe);
     ctx.strokeRect(w * 0.08, h * 0.08, w * (0.92 - right), h * (0.92 - bottom));
   }
   ctx.restore();
+}
+export function safeInsets(safe: string | boolean) {
+  return safe === "Shorts"
+    ? [0.18, 0.22]
+    : safe === "Reels"
+      ? [0.16, 0.25]
+      : [0.08, 0.08];
 }
 export const frameTime = (frame: number, fps: number) =>
   Math.round((frame * S) / fps);

@@ -151,7 +151,7 @@ def test_resources_and_bounds(monkeypatch, tmp_path):
         with pytest.raises(ValueError):
             w.transcribe(
                 "unused",
-                dict(model="base", device="cuda", workers=workers, batch=batch),
+                {"model": "base", "device": "cuda", "workers": workers, "batch": batch},
                 print,
             )
 

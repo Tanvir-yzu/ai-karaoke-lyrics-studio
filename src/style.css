@@ -1291,6 +1291,7 @@ header,
   text-align: left;
 }
 .matrix th {
+  white-space: nowrap;
   position: sticky;
   top: 0;
   background: var(--raised);
@@ -1328,4 +1329,6 @@ header,
   height: 100%;
   background: var(--ink);
 }
-.tracks > div:has(.wave){overflow:hidden}
+.tracks > div:has(.wave) {
+  overflow: hidden;
+}
