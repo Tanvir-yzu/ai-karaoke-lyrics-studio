@@ -1,3 +1,7 @@
+## Detached update signing
+
+Updater mode packages a Windows-unsigned NSIS setup. Production mode applies the configured Authenticode provider first. Both need a separate final Tauri signature for release. Never reuse a Windows certificate as an updater key. See [key setup](UPDATE_SECURITY.md) and [release commands](RELEASE_PROCESS.md). Development and Test output cannot be released by the updater workflow.
+
 # Windows code signing
 
 KaraFlow AI uses Tauri 2's [custom Windows signing command](https://v2.tauri.app/distribute/sign/windows/) and the x64 [Windows SDK SignTool](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool). Build and sign on a clean, access-controlled x64 Windows runner. The process never imports a PFX or changes trusted stores. Use [release commands](RELEASE_PROCESS.md) from the repository root.

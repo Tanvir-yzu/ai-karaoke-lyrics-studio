@@ -31,7 +31,7 @@ try {
 & cargo run --locked --quiet --manifest-path "$root/src-tauri/Cargo.toml" --example verify_update -- $path $version
 if ($LASTEXITCODE) { throw 'Updater signature, public key or version mismatch' }
 $name=Split-Path $path -Leaf
-$notes=Get-Content "$Distribution/RELEASE_NOTES.md" -Raw -Encoding utf8
+$notes=[IO.File]::ReadAllText("$Distribution/RELEASE_NOTES.md")
 $manifest=@{
     notes=$notes; size=(Get-Item -LiteralPath $path).Length
     version=$version; pub_date=$report.built

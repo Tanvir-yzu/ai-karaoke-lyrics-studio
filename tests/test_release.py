@@ -78,3 +78,82 @@ def test_release_inventory(tmp_path):
     put(exe, "modified")
     with pytest.raises(ValueError, match="checksums"):
         tools["assets"](tmp_path, v)
+
+
+def test_sync_round_trip(tmp_path, monkeypatch):
+    import shutil
+
+    for name in (
+        "package.json",
+        "package-lock.json",
+        "src-tauri/Cargo.toml",
+        "src-tauri/Cargo.lock",
+        "src-tauri/tauri.conf.json",
+        "CHANGELOG.md",
+    ):
+        dst = tmp_path / name
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(name, dst)
+    monkeypatch.chdir(tmp_path)
+    v = "1.2.3-rc.4"
+    tools["versions"](sync=v)
+    Path("CHANGELOG.md").write_text("## " + v + "\n", encoding="utf8")
+    assert tools["versions"](tag="refs/tags/v" + v) == v
+    Path("src-tauri/Cargo.toml").write_text(
+        'name="karaflow"\nversion="1.2.3"', encoding="utf8"
+    )
+    with pytest.raises(ValueError, match="mismatch"):
+        tools["versions"]()
+
+
+@pytest.mark.parametrize("scenario", ["public", "bad_digest", "pass", "moved"])
+def test_publish_gate(tmp_path, monkeypatch, scenario):
+    publish = tools["publish"]
+    for k, v in {
+        "GITHUB_REPOSITORY": tools["REPO"],
+        "GITHUB_REF": "refs/tags/v1.0.0",
+        "GITHUB_REF_PROTECTED": "true",
+        "GITHUB_SHA": "abc",
+        "EXPECTED_HASH": "aaa",
+    }.items():
+        monkeypatch.setenv(k, v)
+    (tmp_path / "RELEASE_NOTES.md").write_text("test", encoding="utf8")
+    releases = []
+    calls = []
+    row = {
+        "tag_name": "v1.0.0",
+        "prerelease": False,
+        "draft": scenario != "public",
+        "body": "test",
+        "assets": [],
+    }
+    if scenario == "public":
+        releases.append(row)
+
+    def fixture(*args):
+        calls.append(args[:2])
+        if args[:2] == ("api", "--paginate"):
+            return json.dumps([releases])
+        if args[0] == "api":
+            return json.dumps({"sha": "def" if scenario == "moved" else "abc"})
+        if args[:2] == ("release", "create"):
+            releases.append(row)
+        if args[:2] == ("release", "upload"):
+            row["assets"] = [
+                {
+                    "name": "SHA256SUMS.txt",
+                    "state": "uploaded",
+                    "digest": "sha256:"
+                    + ("bbb" if scenario == "bad_digest" else "aaa"),
+                }
+            ]
+        return ""
+
+    monkeypatch.setitem(publish.__globals__, "gh", fixture)
+    if scenario == "pass":
+        publish(tmp_path, "1.0.0", {"SHA256SUMS.txt": "aaa"})
+        assert calls[-1] == ("release", "edit")
+    else:
+        with pytest.raises(ValueError):
+            publish(tmp_path, "1.0.0", {"SHA256SUMS.txt": "aaa"})
+        assert ("release", "edit") not in calls
