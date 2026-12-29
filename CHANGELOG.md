@@ -1,5 +1,8 @@
 ## 0.7.0 development · 2026-12-29
 
+- Added Windows development, self-signed test and production release modes, SHA-256 inventories, timestamp and publisher gates, and a protected draft-only workflow.
+- About now checks Windows trust and installed runtime hashes. Production updates require a separate Tauri key and confirmation. Trusted production signing remains externally blocked.
+
 - Added Smart official API connections alongside dedicated browser profiles and manual publishing.
 - Added native background dispatch for approved transfers, bounded concurrency, inactivity settings, processing checks across restarts, browser exit warnings and Windows notifications.
 - Added readiness checks for every submission, independent YouTube and Instagram result checks, evidence labels and stronger duplicate protection after interruption.

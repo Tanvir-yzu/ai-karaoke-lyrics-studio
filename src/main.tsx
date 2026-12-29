@@ -1,3 +1,4 @@
+import { SoftwareSecurity } from "./SoftwareSecurity";
 import { AudioEditor } from "./AudioEditor";
 import { masterFor } from "./effects";
 import { Transfers } from "./Transfers";
@@ -1271,11 +1272,7 @@ function Studio() {
           src="/karaflow.png"
           alt="KaraFlow AI Karaoke Lyrics Studio"
         />
-        <h3>KaraFlow · 0.7.0</h3>
-        <p>
-          Windows development build. Faster-Whisper, WhisperX, Pypinyin and
-          FFmpeg run locally. Translation requires a provider account.
-        </p>
+        <SoftwareSecurity />
       </div>
     );
   };
@@ -1284,7 +1281,7 @@ function Studio() {
       <header data-tauri-drag-region>
         <div className="brand" data-tauri-drag-region>
           <img src="/karaflow-icon.png" alt="" draggable={false} />
-          KaraFlow <small>v0.7.0 dev</small>
+          KaraFlow <small>v0.7.0</small>
         </div>
         <label className="projectName">
           Project{" "}

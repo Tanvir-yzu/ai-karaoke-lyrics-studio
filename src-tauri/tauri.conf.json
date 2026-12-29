@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "KaraFlow",
+  "productName": "KaraFlow AI",
   "version": "0.7.0",
   "identifier": "studio.karaoke.lyrics",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "KaraFlow",
+        "title": "KaraFlow AI",
         "width": 1440,
         "height": 920,
         "minWidth": 1050,
@@ -32,6 +32,14 @@
   },
   "bundle": {
     "active": true,
+    "shortDescription": "KaraFlow AI Karaoke Lyrics Studio",
+    "publisher": "KaraFlow AI (development)",
+    "windows": {
+      "allowDowngrades": false,
+      "nsis": {
+        "installerIcon": "icons/icon.ico"
+      }
+    },
     "targets": [
       "nsis",
       "msi"
@@ -41,6 +49,15 @@
     ],
     "resources": {
       "../ai-engine/*.py": "engine/"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "requireSignedVersion": true,
+      "endpoints": [
+        "https://github.com/Tanvir-yzu/ai-karaoke-lyrics-studio/releases/latest/download/latest.json"
+      ]
     }
   }
 }

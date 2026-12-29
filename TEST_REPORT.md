@@ -1,3 +1,15 @@
+## 0.7.0 Windows signing verification · 2026-12-29
+
+- 44 Vitest, 69 Python and 27 Rust tests passed. Four existing integrations remained ignored. The 140 default tests include an actual Windows unsigned check from the Rust backend, origin and minimum-version checks and modified resource detection. ESLint, Ruff, Clippy with warnings denied, TypeScript, Vite, 230 local font references and npm audit passed. Vite retained a chunk-size warning.
+- tests/windows-signing.ps1 passed 23 checks. The test used a disposable non-exportable CurrentUser personal certificate, a generated executable and independent temporary updater keys. It covered missing or invalid signing configuration, production refusal, wrong certificate, untrusted root, duplicate signing refusal, unsigned detection, checksum output and real byte tampering. Tauri CLI signing with a bound version succeeded. Both modified bytes and a different claimed version failed verification.
+- Windows SDK 10.0.26100.0 x64 SignTool and the Microsoft client DLL from Microsoft.Trusted.Signing.Client 1.0.95 had valid Microsoft signatures with RFC 3161 evidence despite expired signing leaves. This verified existing third-party signatures only. No network timestamp request or trusted production signing was attempted.
+- Development setup was unsigned, 373,978,822 bytes, SHA-256 f4979109750587f544ff67e320d67774a00c728912aaee8e33a4bf5afac4cc12. tests/check_installer.py passed the unsigned installer CRC, manifest filters, engine source, isolated runtime, Chrome and Edge diagnostics.
+- Test setup was locally signed, 374,100,888 bytes, SHA-256 39e70969f18cc998c6a07ec1735372bff6be346f1be40a7b68743218f48a9010. Verified the pinned test signer on the application, NSIS uninstaller and final setup. Windows correctly reported an untrusted root. The public test thumbprint was 969706F463120D40A5EDA0D6D9643FCD482780C8. The temporary key was removed and no trust store was modified.
+- Both mode-specific release inventories passed scripts/verify-release.ps1. Compared all 3,237 staged runtime entries against the generated SHA-256 inventory with no mismatches. The release wrapper uses the filtered staging helper. The signing report and checksums are kept in each distribution folder.
+- No provider credentials or production updater key were available. Hosted Actions, authenticated cloud signing, real update hosting, installer execution, in-app end-to-end interaction and upgrade from the old product name remain unverified. No GitHub release, paid service or trust-store change was made.
+
+---
+
 ## 0.7.0 Windows development build · 2026-12-29
 
 All 125 previous default tests and 12 additional tests passed. No live platform tests were authorized or run.

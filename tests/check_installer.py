@@ -11,8 +11,9 @@ from pathlib import Path
 release = (
     Path(os.environ.get("CARGO_TARGET_DIR", "src-tauri/target")) / "release"
 ).resolve()
-version = json.loads(Path("src-tauri/tauri.conf.json").read_text())["version"]
-setup = release / f"bundle/nsis/KaraFlow_{version}_x64-setup.exe"
+config = json.loads(Path("src-tauri/tauri.conf.json").read_text())
+version = config["version"]
+setup = release / f"bundle/nsis/{config['productName']}_{version}_x64-setup.exe"
 manifest = (release / "nsis/x64/installer.nsi").read_text(encoding="utf-8-sig")
 engine = release / "engine"
 for line in manifest.splitlines():

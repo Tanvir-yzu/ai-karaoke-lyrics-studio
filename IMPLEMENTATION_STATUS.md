@@ -1,3 +1,16 @@
+## Windows release infrastructure · 0.7.0
+
+| Classification | Scope |
+|---|---|
+| Locally verified | Unsigned development and self-signed test builds, SDK and certificate checks, Tauri signing of the main app, NSIS uninstaller and final setup, checksums, changed-file detection, isolated Tauri update key tests and staged file inventory. |
+| Implemented, external validation pending | About security controls, Windows certificate display, protected GitHub Actions pipeline, production update download and installation, repeat installation and upgrade behavior. |
+| Externally blocked | Production signing requires an approved trusted CA identity or Microsoft Artifact Signing account and profile, legal publisher, access and timestamp. No trusted KaraFlow production signature was produced. |
+| Unsupported | Signed MSI releases, arbitrary cloud provider commands, silent background update installation and automated rollback. |
+
+The product name changed to KaraFlow AI. The version and application identifier are unchanged. No release was published.
+
+---
+
 ## 0.7.0 development milestone
 
 - Implemented and locally tested Smart routing, isolated profile selection, browser-exit recovery logic, persistent approved queue selection, Unicode metadata, readiness and evidence checks. See [test report](TEST_REPORT.md).

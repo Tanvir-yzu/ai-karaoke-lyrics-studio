@@ -29,12 +29,11 @@ The package script stages the embeddable Python interpreter, pinned core package
 To reuse a provisioned runtime after source changes, run the following from the repository root.
 
 ```powershell
-venv/Scripts/python.exe scripts/stage-release.py
-npx.cmd tauri build --config .local/staged.json --bundles nsis
+./scripts/build-signed-release.ps1 -Mode Development
 venv/Scripts/python.exe -X utf8 tests/check_installer.py
 ```
 
-For WiX after staging, run npx.cmd tauri bundle --config .local/staged.json --bundles msi.
+See [Windows release process](RELEASE_PROCESS.md) for signed builds. For experimental unsigned WiX after staging, run npx.cmd tauri bundle --config .local/staged.json --bundles msi.
 
 ## Native test
 

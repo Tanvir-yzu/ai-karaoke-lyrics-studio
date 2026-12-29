@@ -34,3 +34,15 @@ htmlcov/
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# Release signing material and local output
+*.pfx
+*.p12
+*.key
+*.pem
+*.pvk
+*.dpapi
+*.minisign.key
+*.key.pub
+/signing.local.*
+/release-artifacts/

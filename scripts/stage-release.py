@@ -13,6 +13,10 @@ config = json.loads((root / "src-tauri/installer.conf.json").read_text())
 manifest = config["bundle"]["resources"]
 omitted = 0
 kept = 0
+hashes = {
+    f"engine/{p.name}": hashlib.sha256(p.read_bytes()).hexdigest()
+    for p in (root / "ai-engine").glob("*.py")
+}
 for directory in ("bin", "engine", "python"):
     origin = resources / directory
     if not origin.is_dir():
@@ -67,6 +71,7 @@ for directory in ("bin", "engine", "python"):
         dst = target / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, dst)
+        hashes[rel.as_posix()] = hashlib.sha256(dst.read_bytes()).hexdigest()
         kept += size
     del manifest["../.local/resources/" + directory + "/"]
     manifest["../.local/" + target.name + "/" + directory + "/"] = directory + "/"
@@ -86,4 +91,7 @@ if (
 ):
     raise ValueError("Downloader package digest mismatch")
 (root / ".local/staged.json").write_text(json.dumps(config), encoding="utf8")
+(root / ".local/runtime-hashes.json").write_text(
+    json.dumps(hashes, sort_keys=True), encoding="utf8"
+)
 print(target.name, "staged", kept, "omitted", omitted)

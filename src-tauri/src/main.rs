@@ -9,6 +9,7 @@ mod mix;
 mod network;
 mod publish_queue;
 mod publisher;
+mod security;
 mod social;
 use rusqlite::{params, Connection};
 use serde_json::{json, Value as V};
@@ -402,6 +403,7 @@ fn smoke() -> Option<PathBuf> {
 }
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let root = app.path().app_local_data_dir()?;
             fs::create_dir_all(root.join("media"))?;
@@ -477,6 +479,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             publisher::publisher,
+            security::software_security,
             write_lyrics,
             project,
             worker,

@@ -1,3 +1,12 @@
+## Windows signing release gates
+
+1. Configure protected environments, approved public signing identity, role-scoped OIDC and separate updater key custody. Verify the legal publisher and regional endpoint before authorizing any charged operation.
+2. Exercise the workflow on main with Development and Test. Qualify the real provider, revocation checks, timestamp and publisher on a disposable authorized production candidate before approving distribution.
+3. Test About and installed inventory on clean Windows 11, upgrade from the former KaraFlow product name, duplicate installation detection, uninstall and project retention. Verify actual update delivery, blocked downloads, cancellation, version mismatch and installer failure recovery.
+4. Independently review GitHub draft contents and distribution rights. Obtain explicit publication approval.
+
+---
+
 ## 0.7.0 release gates
 
 With explicit approval for each external test, validate the API and browser matrix below, including actual readiness signals, token expiry, quota errors, slow networks and provider-specific evidence. Verify Windows notification delivery, simultaneous approved jobs under memory pressure, forced browser termination, abrupt app restart, clean installation and upgraded profiles. Keep unsupported browser actions manual. Sign and repeat installer qualification before distribution.

@@ -1,3 +1,11 @@
+## Windows signing and distribution · 0.7.0
+
+[Signing configuration](CODE_SIGNING.md), [Windows trust](WINDOWS_SECURITY.md), [release gates](RELEASE_PROCESS.md), [workflow setup](GITHUB_ACTIONS.md) and [update security](UPDATE_SECURITY.md) describe the current boundaries.
+
+Never commit PFX files, private keys, passwords, provider sessions or local signing configuration. Ignore rules are defense in depth. Use a clean trusted build host. Restrict release approvals, certificate access and signing service roles. Hardware-backed keys stay with their provider. The signing pipeline refuses replacement signatures. No root is installed. Self-signed builds are strictly local tests. Production signing has no authorized provider in this environment. Treat release files as untrusted until independently verified. Report signing anomalies privately and suspend distribution while investigating.
+
+---
+
 ## 0.7.0 publishing controls
 
 A background grant applies to one saved API job. It permits transfer and read-only processing checks after restart. Rescheduling clears it. A new native decision gates publication or scheduling. The dispatcher cannot invoke final submission. Jobs retain the connected actor ID and file digest. The worker verifies identity before API operations and checks readiness immediately before submission. Uncertain writes are never automatically replayed. Success and evidence are stored together in SQLite.
