@@ -100,6 +100,7 @@ fn validate(rows: &V, reply: &str, target: &V) -> R<V> {
 }
 #[tauri::command]
 pub async fn gateway(s: State<'_, Studio>, action: String, p: V, secret: Option<String>) -> R<V> {
+    let _operation = crate::updates::operation()?;
     let base = endpoint(&p)?;
     let custom = p["provider"] == "Compatible";
     let target = if custom {

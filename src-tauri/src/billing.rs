@@ -42,6 +42,7 @@ pub fn spent(s: &Studio) -> R<f64> {
 }
 #[tauri::command]
 pub fn budget(s: State<Studio>, value: Option<Policy>) -> R<Policy> {
+    let _operation = crate::updates::operation()?;
     if let Some(v) = value {
         if v.rates.len() > 300
             || v.rates

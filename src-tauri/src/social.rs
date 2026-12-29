@@ -301,6 +301,7 @@ async fn acquire(s: &Studio, app: Option<&AppHandle>, data: &V, base: &Path, key
 
 #[tauri::command]
 pub async fn social(s: State<'_, Studio>, app: AppHandle, action: String, mut data: V) -> R<V> {
+    let _operation = crate::updates::operation()?;
     let key = data["id"].as_str().unwrap_or("");
     match action.as_str() {
         "list" => {

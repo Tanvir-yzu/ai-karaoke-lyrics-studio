@@ -95,6 +95,9 @@ pub fn start(app: AppHandle) {
                 let handle = app.clone();
                 tauri::async_runtime::spawn(async move {
                     let _lease = lease;
+                    let Ok(_operation) = crate::updates::operation() else {
+                        return;
+                    };
                     let s = handle.state::<Studio>();
                     if let Err(e) = execute(&s, &handle, "drain", &row, rx).await {
                         // A failed preflight must not loop, including missing/changed files.

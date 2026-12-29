@@ -245,6 +245,7 @@ fn unpack(root: &Path, input: &Path) -> R<V> {
 }
 #[tauri::command]
 pub async fn archive(s: State<'_, Studio>, action: String, data: V) -> R<V> {
+    let _operation = crate::updates::operation()?;
     let root = s.root.join("media");
     let dialog = rfd::AsyncFileDialog::new().add_filter("Karaoke project", &["akls"]);
     #[cfg(debug_assertions)]
