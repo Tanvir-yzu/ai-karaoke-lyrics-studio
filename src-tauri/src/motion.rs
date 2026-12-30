@@ -225,7 +225,10 @@ pub async fn hyperframes(
         emit("Verifying HyperFrames installation");
         let root = s.root.clone();
         let rt = tokio::select! {r=tokio::task::spawn_blocking(move || runtime(&root))=>r.map_err(err)??,_=s.cloud_stop.notified()=>return Err("Cancelled".into())};
-        let temp = tempfile::tempdir().map_err(err)?;
+        let temp = tempfile::Builder::new()
+            .prefix("karaflow-motion-")
+            .tempdir()
+            .map_err(err)?;
         let project = temp.path().join("composition");
         fs::create_dir(&project).map_err(err)?;
         let mut ids = BTreeSet::new();
@@ -320,6 +323,7 @@ pub async fn hyperframes(
         c.stdout(file.try_clone().map_err(err)?).stderr(file);
         emit("Rendering local HTML composition");
         let mut child = c.spawn().map_err(err)?;
+        drop(c); // release the parent's copies of both log handles
         let pid = child.id().ok_or("Cannot track renderer")?;
         let watch = async {
             loop {
@@ -340,12 +344,10 @@ pub async fn hyperframes(
             _ = watch => unreachable!(),
             result = child.wait() => result.map_err(err)?,
             _ = s.cloud_stop.notified() => {
-                kill_tree(pid).await;
-                return Err("Cancelled".into())
+                return stop_render(pid,&mut child,temp,"Cancelled").await
             },
             _ = tokio::time::sleep(Duration::from_secs(1800)) => {
-                kill_tree(pid).await;
-                return Err("HyperFrames timed out".into())
+                return stop_render(pid,&mut child,temp,"HyperFrames timed out").await
             }
         };
         if !status.success() {
@@ -418,6 +420,21 @@ pub async fn hyperframes(
         Ok(path.to_string_lossy().into_owned())
     };
     work.await
+}
+async fn stop_render(
+    pid: u32,
+    child: &mut tokio::process::Child,
+    temp: tempfile::TempDir,
+    reason: &str,
+) -> R<String> {
+    kill_tree(pid).await;
+    let _ = child.kill().await;
+    // Chrome and FFmpeg can retain profile and pipe files briefly on Windows.
+    tokio::time::sleep(Duration::from_millis(1000)).await;
+    let at = temp.path().display().to_string();
+    temp.close()
+        .map_err(|e| format!("{reason}. Temporary project cleanup failed at {at}: {e}"))?;
+    Err(reason.into())
 }
 async fn kill_tree(pid: u32) {
     let _ = Command::new(

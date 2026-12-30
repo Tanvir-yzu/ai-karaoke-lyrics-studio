@@ -1,4 +1,5 @@
 const report = (text: string) => void project("motion_report", text);
+import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import {
   fresh,
@@ -57,6 +58,32 @@ async function smoke() {
   );
   if (!interrupted) throw Error("Native cancellation failed");
   report("Native cancellation passed");
+  let requested = false;
+  const off = await listen<string>("motion_progress", (e) => {
+    const percent = Number(e.payload.match(/(\d+)%/)?.[1]);
+    if (!requested && percent > 25 && percent < 89) {
+      requested = true;
+      report("Stopping capture at " + percent + "%");
+      void invoke("cancel");
+    }
+  });
+  try {
+    const stopped = await exportMotion(
+      { ...saved, motion: { ...motion, renderer: "HyperFrames" } },
+      report,
+      () => false,
+    ).then(
+      () => false,
+      (e) => {
+        report(String(e));
+        return String(e) === "Cancelled";
+      },
+    );
+    if (!requested || !stopped) throw Error("HyperFrames cancellation failed");
+    report("HyperFrames cancellation passed");
+  } finally {
+    off();
+  }
   report("Begin native");
   const start = performance.now();
   const output = await exportMotion(saved, report, () => false);

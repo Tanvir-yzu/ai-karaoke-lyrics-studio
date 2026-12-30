@@ -8,7 +8,7 @@ Windows development build, KaraFlow AI 0.8.9, branch feature/motion-studio. No i
 
 ![Representative frames at approximately 1.5, 4.5 and 7.5 seconds](frames.jpg)
 
-Windows System.Speech generated an original English WAV of 8.633379 seconds. The debug Tauri test imported it, extracted audio, ran Faster-Whisper tiny on CPU, split words at punctuation, created an editable plan and saved and reopened it using the smoke harness's in-memory SQLite database. The test generated separate local TTS and silent assets. It also aborted Native encoding before starting the measured run.
+Windows System.Speech generated an original English WAV of 8.633379 seconds. The debug Tauri test imported it, extracted audio, ran Faster-Whisper tiny on CPU, split words at punctuation, created an editable plan and saved and reopened it using the smoke harness's in-memory SQLite database. The test generated separate local TTS and silent assets. It also aborted Native encoding before starting the measured run. A separate run cancelled HyperFrames at 28% capture, verified temporary project removal, then successfully exported with Native. The smoke test now exercises both cancellation paths.
 
 | Measurement | Native | HyperFrames |
 |---|---:|---:|
@@ -62,6 +62,6 @@ The existing studio.mjs test refreshes sample screenshots. The motion tests plac
 
 - Live provider planning, billing, consent flow and OpenAI Realtime speech were not exercised. No paid calls were made.
 - WhisperX alignment, sung and multilingual inputs, hardware-specific 1080p and 4K exports, batch creation and complex multitrack editing still need dedicated desktop runs.
-- HyperFrames cancellation during capture, timeout recovery, adversarial runtime isolation, network-disconnected operation, full dependency review and forced-exit cleanup remain unverified. Two interrupted development renders left temporary folders under the Windows temp directory.
+- HyperFrames timeout recovery, adversarial runtime isolation, network-disconnected operation, full dependency review and forced-exit cleanup remain unverified. Three early interrupted test runs left synthetic projects in %TEMP% under .tmptsmfHU, .tmpzBjpM0 and .tmpL8JRr6. Automatic review blocked the recursive cleanup command for the first two. The final cancellation test removed its own project.
 - Installer, signing, production resource paths, updater, accessibility and full Windows regression gates remain open. This is a development feature.
 
