@@ -37,7 +37,7 @@ The product name changed to KaraFlow AI. The version and application identifier 
 
 - Implemented and locally tested Smart routing, isolated profile selection, browser-exit recovery logic, persistent approved queue selection, Unicode metadata, readiness and evidence checks. See [test report](TEST_REPORT.md).
 - Implemented with external validation pending for API transfers, account refresh and processing, Windows notifications, process watching, concurrent workers, reconnect and recovery on a live account. Existing provider gateway retained.
-- Browser-only work needs manual login, video selection, caption insertion, readiness review and submission. Explicit platform authorization for remote DOM automation was unavailable. Smart uses connected official APIs for automated operations.
+- [Browser Automation](BROWSER_AUTOMATION.md) supports approved file selection, post text and a separately approved submit click. Login, identity, audience, visibility and live verification need user review. Only offline browser fixtures have been tested. Smart uses connected official APIs for automated operations.
 - Blocked by missing approved accounts, cleared media, separate paid and publication approvals, and a clean Windows test environment. Managed Chromium installation, Meta token refresh, resumable Meta uploads, Facebook independent read-back, custom thumbnail controls and full fault qualification remain outstanding. This is an unsigned evaluation build.
 
 ---

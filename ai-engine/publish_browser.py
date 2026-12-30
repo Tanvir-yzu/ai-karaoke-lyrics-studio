@@ -1,4 +1,4 @@
-"""Official navigation only. Playwright probes a local document with a disposable profile."""
+"""Official site navigation, dedicated browser profiles and local diagnostics."""
 
 import ctypes
 import json
@@ -57,12 +57,16 @@ def version(path):
     )
 
 
+INSTALLED_BROWSERS = {
+    "Chrome": "Google/Chrome/Application/chrome.exe",
+    "Brave": "BraveSoftware/Brave-Browser/Application/brave.exe",
+    "Edge": "Microsoft/Edge/Application/msedge.exe",
+}
+
+
 def browsers():
     out = {}
-    for name, rel in [
-        ("Chrome", "Google/Chrome/Application/chrome.exe"),
-        ("Edge", "Microsoft/Edge/Application/msedge.exe"),
-    ]:
+    for name, rel in INSTALLED_BROWSERS.items():
         for key in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):
             if os.environ.get(key):
                 p = Path(os.environ[key]) / rel
@@ -85,7 +89,9 @@ def default_browser(url):
 
 def profile(account):
     name = account["browser"]
-    require(name in ("Chrome", "Edge", "Chromium"), "Choose a dedicated browser")
+    require(
+        name in INSTALLED_BROWSERS or name == "Chromium", "Choose a dedicated browser"
+    )
     key = str(uuid.UUID(account["id"]))
     # Existing accounts have an immutable browser and retain their original directory.
     base = ROOT / "profiles"

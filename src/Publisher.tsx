@@ -1,5 +1,5 @@
 import { Calendar, Thumbnail } from "./Planner";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -318,6 +318,17 @@ export function Publisher({
         .catch((e) => Notice(String(e)));
   }, [start]);
   const accounts = records.accounts.filter((a) => a.platform === site);
+  const destinations = records.accounts.filter((a) => selected.includes(a.id));
+  const canSave = !!clip && destinations.length > 0 && !working;
+  const firstAccount = useRef<HTMLInputElement>(null);
+  const accountForm = useRef<HTMLDetailsElement>(null);
+  function showDestinations() {
+    const form = accountForm.current;
+    if (!firstAccount.current && form) form.open = true;
+    const target = firstAccount.current ?? form?.querySelector("input");
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "center" });
+  }
   const issues = clip ? validate(clip, body, site) : ["Choose a video."];
   const pick = (action: string, data = {}) =>
     work("Inspecting video", async () => Media(await call<Clip>(action, data)));
@@ -408,25 +419,22 @@ export function Publisher({
   }
   const schedule = due ? Math.floor(new Date(due).getTime() / 1000) : null;
   function enqueue(draft: boolean) {
+    if (!clip || !canSave) return;
     work("Saving", async () => {
-      if (!clip || !selected.length)
-        throw Error("Choose media and at least one account.");
-      const jobs = records.accounts
-        .filter((a) => selected.includes(a.id))
-        .map((a) => {
-          const b = bodies[a.platform] || empty(a.platform, pref.language);
-          const errors = validate(clip, b, a.platform);
-          if (!draft && a.remote && errors.length)
-            throw Error(a.label + " • " + errors.join(" "));
-          return {
-            account: a.id,
-            body: b,
-            project: p.id,
-            media: clip.id,
-            due: schedule,
-            draft,
-          };
-        });
+      const jobs = destinations.map((a) => {
+        const b = bodies[a.platform] || empty(a.platform, pref.language);
+        const errors = validate(clip, b, a.platform);
+        if (!draft && a.remote && errors.length)
+          throw Error(a.label + " • " + errors.join(" "));
+        return {
+          account: a.id,
+          body: b,
+          project: p.id,
+          media: clip.id,
+          due: schedule,
+          draft,
+        };
+      });
       for (const job of jobs) {
         await call("enqueue", job);
         Selected((old) => old.filter((k) => k !== job.account));
@@ -453,13 +461,22 @@ export function Publisher({
       {select(
         "Browser",
         pref.browser,
-        ["Default", "Chrome", "Edge", "Chromium"],
+        ["Default", "Chrome", "Brave", "Edge", "Chromium"],
         (v) => prefs({ browser: v }),
       )}
-      {select("Mode", mode, ["Assisted", "Smart", "API"], (v) => {
-        Mode(v);
-        prefs({ mode: v });
-      })}
+      <small>
+        Browser selection applies to new accounts. Saved accounts keep their own
+        browser and sign-in.
+      </small>
+      {select(
+        "Mode",
+        mode,
+        ["Assisted", "Browser Automation", "Smart", "API"],
+        (v) => {
+          Mode(v);
+          prefs({ mode: v });
+        },
+      )}
     </>
   );
   const ai = (
@@ -524,7 +541,10 @@ export function Publisher({
             {j.platform} / {j.label}
           </strong>
           <span>
-            {j.mode} · {api ? "Official API" : "Manual browser"} {j.actor}
+            {j.mode}{" "}
+            {j.mode !== "Browser Automation" &&
+              (api ? "· Official API" : "· Manual browser")}{" "}
+            {j.actor}
           </span>
           <b>
             {s}
@@ -569,6 +589,9 @@ export function Publisher({
         {j.body.tags && <p>Tags · {j.body.tags}</p>}
         {j.body.cover && <p>Cover · {j.body.cover} ms</p>}
         {j.error && <p className="pub-alert">{j.error}</p>}
+        {s === "Waiting for Browser" && r.browserStep && (
+          <p role="status">{r.browserStep}</p>
+        )}
         {r.evidence && (
           <p>
             {r.evidence} · {when(j.updated)}
@@ -584,6 +607,13 @@ export function Publisher({
             Background transfer approved ·{" "}
             {j.due ? when(j.due) : "Next available worker"}
           </p>
+        )}
+        {s === "Waiting for Browser" && (
+          <progress
+            max={100}
+            value={r.browserPercent}
+            aria-label="Browser progress"
+          />
         )}
         {([
           "Processing Video",
@@ -653,7 +683,11 @@ export function Publisher({
           {s === "Queued" &&
             !j.paused &&
             act(
-              api ? "Review upload" : "Prepare in browser",
+              api
+                ? "Review upload"
+                : j.mode === "Browser Automation"
+                  ? "Start browser upload"
+                  : "Prepare in browser",
               api ? "upload" : "assist",
             )}
           {s === "Queued" &&
@@ -675,6 +709,7 @@ export function Publisher({
             act("Check processing", "status")}
           {s === "Ready to Publish" && act("Review & publish", "publish")}
           {[
+            "Waiting for Browser",
             "Uploading",
             "Preparing Upload",
             "Processing Video",
@@ -1009,13 +1044,15 @@ export function Publisher({
                 <Globe /> Destinations
               </h3>
               <small>
-                Choose accounts on each platform tab. Each platform keeps its
-                own text.
+                {records.accounts.length
+                  ? "Check each account you want to use. Each platform keeps its own text."
+                  : "Enter an account label and click Add account. In Assisted mode, you sign in and post manually in your browser."}
               </small>
-              {records.accounts.map((a) => (
+              {records.accounts.map((a, index) => (
                 <div className="pub-account" key={a.id}>
                   <label>
                     <input
+                      ref={index === 0 ? firstAccount : undefined}
                       type="checkbox"
                       checked={selected.includes(a.id)}
                       onChange={(e) =>
@@ -1044,7 +1081,7 @@ export function Publisher({
                   </div>
                 </div>
               ))}
-              <details open={!accounts.length}>
+              <details ref={accountForm} open={!accounts.length}>
                 <summary>Add {site} account</summary>
                 {input("Account label", label, Label)}
                 {common}
@@ -1060,14 +1097,22 @@ export function Publisher({
                   </label>
                 )}
                 <small>
-                  {mode === "API" || (mode === "Smart" && smartApi)
-                    ? site === "YouTube"
-                      ? "Select your Google Desktop OAuth client JSON."
-                      : "Select a provisioned Meta credential JSON. Page or professional accounts only."
-                    : "Sign in and complete posting manually. Default uses your existing browser. Chrome, Edge and Chromium isolate accounts."}
+                  {mode === "Browser Automation"
+                    ? pref.browser === "Default"
+                      ? "Select Chrome, Brave, Edge or installed Chromium for a dedicated profile."
+                      : "Use Open Browser to sign in once, then close that window. In Queue, choose Start browser upload. Check the account before transfer and review visibility before publishing. English site controls are required."
+                    : mode === "API" || (mode === "Smart" && smartApi)
+                      ? site === "YouTube"
+                        ? "Select your Google Desktop OAuth client JSON."
+                        : "Select a provisioned Meta credential JSON. Page or professional accounts only."
+                      : "Sign in and complete posting manually. Default uses your existing browser. Chrome, Brave, Edge and Chromium isolate accounts."}
                 </small>
                 <B
-                  disabled={!label.trim()}
+                  disabled={
+                    !label.trim() ||
+                    (mode === "Browser Automation" &&
+                      pref.browser === "Default")
+                  }
                   onClick={() =>
                     work("Adding account", async () => {
                       const id = await call<string>("add", {
@@ -1132,19 +1177,36 @@ export function Publisher({
             </article>
           </div>
           <div className="pub-line pub-actions">
+            {(!clip || !destinations.length) && (
+              <div className="pub-line pub-required">
+                <small>Required</small>
+                {!clip && (
+                  <B disabled={!!working} onClick={() => pick("pick")}>
+                    Choose video
+                  </B>
+                )}
+                {!destinations.length && (
+                  <B onClick={showDestinations}>
+                    {records.accounts.length
+                      ? "Select account"
+                      : `Add ${site} account`}
+                  </B>
+                )}
+              </div>
+            )}
             <B disabled={!!working} onClick={generate}>
               <Sparkles /> Generate AI Post
             </B>
             <B onClick={() => copy(joinPost(body, site, true))}>Copy post</B>
-            <B disabled={!!working} onClick={() => enqueue(true)}>
+            <B disabled={!canSave} onClick={() => enqueue(true)}>
               Save draft
             </B>
             <B
-              disabled={!!working}
+              disabled={!canSave}
               variant="default"
               onClick={() => enqueue(false)}
             >
-              <Send /> Prepare Upload · {selected.length}
+              <Send /> Prepare Upload · {destinations.length}
             </B>
           </div>
         </>

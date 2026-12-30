@@ -290,6 +290,7 @@ async fn execute(
         }
         "resumeUpload" if resume && api => "upload",
         "upload" if api && state == "Queued" => "upload",
+        "assist" if a["mode"] == "Browser Automation" && state == "Queued" => "automate",
         "assist" if !api && state == "Queued" => "launch",
         "publish" if api && state == "Ready to Publish" => "publish",
         "status"
@@ -304,7 +305,7 @@ async fn execute(
         _ => return Err("Review the current queue state".into()),
     };
     use std::os::windows::fs::OpenOptionsExt;
-    let _locked = if method == "upload" {
+    let _locked = if matches!(method, "upload" | "automate") {
         Some(
             fs::OpenOptions::new()
                 .read(true)
@@ -317,11 +318,15 @@ async fn execute(
     };
     let scheduled = j["due"].as_i64().is_some_and(|t| t > q::now());
     let initial = match method {
-        "launch" | "upload" => {
+        "launch" | "upload" | "automate" => {
+            if method == "automate" && scheduled {
+                return Err("Wait for the reminder or clear the scheduled time before starting browser automation.".into());
+            }
             if method == "upload" && (media["video"] != "h264" || media["audio"] != "aac") {
                 return Err("Convert to H.264 / AAC first".into());
             }
-            if !background {
+            // The browser worker asks for approval once the signed-in page is visible.
+            if !background && method != "automate" {
                 approve(format!("{}\n{target}\nI have reviewed the content and have permission to share this media.",if api{"Transfer media and metadata to this account and monitor processing, including after restart?"}else{"Open the official site for manual posting? Check the signed-in account."})).await?;
             }
             if digest(path.clone()).await? != j["digest"] {
@@ -372,7 +377,11 @@ async fn execute(
                     &*db(s)?,
                     &key,
                     "Waiting for User Review",
-                    "Check the signed-in account in the browser.",
+                    if method == "automate" {
+                        "Check the post on the site before confirming publication."
+                    } else {
+                        "Check the signed-in account in the browser."
+                    },
                 )?;
                 if let Some(pid) = result["pid"].as_u64() {
                     background::watch(app.clone(), key, pid as u32)?;
@@ -382,7 +391,9 @@ async fn execute(
         }
         Err(e) => {
             let current = q::job(&*db(s)?, &key)?;
-            let next = if method == "publish" && e.starts_with("Before submission:") {
+            let next = if method == "automate" && current["progress"]["browserTransfer"] == true {
+                "Verification Required"
+            } else if method == "publish" && e.starts_with("Before submission:") {
                 "Processing Video"
             } else if resume && current["state"] == "Preparing Upload" {
                 "Verification Required"
@@ -583,7 +594,11 @@ _=>PathBuf::from(field(&clip(s,&uuid(&data,"id")?)?,"path")?)};
                 let label = field(&data, "label")?.trim();
                 if !q::PLATFORMS.contains(&platform)
                     || !q::MODES.contains(&mode)
-                    || !matches!(browser, "Default" | "Chrome" | "Edge" | "Chromium")
+                    || (mode == "Browser Automation" && browser == "Default")
+                    || !matches!(
+                        browser,
+                        "Default" | "Chrome" | "Brave" | "Edge" | "Chromium"
+                    )
                     || label.is_empty()
                     || label.len() > 120
                 {

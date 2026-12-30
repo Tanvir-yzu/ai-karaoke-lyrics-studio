@@ -296,15 +296,57 @@ def test_smart_without_grant_never_uses_api(monkeypatch):
         pub.run("autofill", {"account": {"platform": "Instagram"}})
 
 
+def test_browser_mode_requires_explicit_route(monkeypatch):
+    import publish_forms
+
+    account = {"platform": "YouTube", "mode": "Browser Automation"}
+    with pytest.raises(browser.Issue, match="official API"):
+        pub.run("upload", {"account": account})
+    with pytest.raises(browser.Issue, match="Choose Browser Automation"):
+        pub.run("automate", {"account": {**account, "mode": "Assisted"}})
+    monkeypatch.setattr(publish_forms, "automate", lambda *args: args)
+    assert pub.run(
+        "automate",
+        {
+            "account": account,
+            "file": "fixture.mp4",
+            "job": {"body": {}},
+            "timeout": 120,
+        },
+    ) == (account, "fixture.mp4", {}, 120)
+
+
 def test_browser_profile_isolation(tmp_path, monkeypatch):
     monkeypatch.setattr(browser, "ROOT", tmp_path)
     account = {"id": str(uuid.uuid4()), "browser": "Chrome"}
     first = browser.profile(account)
     assert browser.profile(account) == first
     assert first != browser.profile({**account, "id": str(uuid.uuid4())})
-    for name in ("Edge", "Chromium"):
+    for name in ("Brave", "Edge", "Chromium"):
         assert first != browser.profile({**account, "browser": name})
     with pytest.raises(ValueError):
         browser.profile({**account, "id": "../unsafe"})
     with pytest.raises(browser.Issue):
         browser.profile({**account, "browser": "Default"})
+
+
+@pytest.mark.parametrize("name", ["Chrome", "Brave", "Edge"])
+def test_launch_selected_browser(name, tmp_path, monkeypatch):
+    monkeypatch.setattr(browser, "ROOT", tmp_path)
+    monkeypatch.setenv("PROGRAMFILES", str(tmp_path))
+    for rel in browser.INSTALLED_BROWSERS.values():
+        exe = tmp_path / rel
+        exe.parent.mkdir(parents=True)
+        exe.touch()
+    calls = []
+
+    def launch(args, **kwargs):
+        calls.append(args)
+        return type("Process", (), {"pid": 42})()
+
+    monkeypatch.setattr(browser.subprocess, "Popen", launch)
+    account = {"id": str(uuid.uuid4()), "browser": name, "platform": "YouTube"}
+    browser.launch(account)
+    assert len(calls) == 1
+    assert Path(calls[0][0]) == tmp_path / browser.INSTALLED_BROWSERS[name]
+    assert "--user-data-dir=" + str(browser.profile(account)) in calls[0]

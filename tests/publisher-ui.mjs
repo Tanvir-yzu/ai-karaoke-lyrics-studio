@@ -1,4 +1,4 @@
-// Local browser test. An empty IPC fixture prevents any native or provider access.
+﻿// Local browser test. Mock IPC prevents any native or provider access.
 import { build } from "vite";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
@@ -45,13 +45,34 @@ try {
   );
   await page.goto("http://localhost/publisher.html");
   await page.evaluate(() => {
+    const accounts = [];
+    window.saved = [];
     window.__TAURI_INTERNALS__ = {
       convertFileSrc: (x) => x,
       transformCallback: () => 1,
       invoke: async (cmd, payload) => {
+        if (cmd === "publisher" && payload.action === "pick")
+          return {
+            id: "clip",
+            path: "test.mp4",
+            thumb: "test.png",
+            bytes: 1024,
+            width: 1080,
+            height: 1920,
+            seconds: 30,
+            video: "h264",
+            audio: "aac",
+            fps: "30",
+          };
+        if (cmd === "publisher" && payload.action === "add") {
+          accounts.push({ ...payload.data, id: "local", remote: "" });
+          return "local";
+        }
+        if (cmd === "publisher" && payload.action === "enqueue")
+          return window.saved.push(payload.data);
         if (cmd === "publisher" && payload.action === "list")
           return {
-            accounts: [],
+            accounts,
             exports: [],
             jobs: [
               {
@@ -103,13 +124,11 @@ try {
   const png = await page.evaluate(
     () => document.createElement("canvas").toDataURL().split(",")[1],
   );
-  await page
-    .getByLabel("Thumbnail image")
-    .setInputFiles({
-      name: "fixture.png",
-      mimeType: "image/png",
-      buffer: Buffer.from(png, "base64"),
-    });
+  await page.getByLabel("Thumbnail image").setInputFiles({
+    name: "fixture.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(png, "base64"),
+  });
   await page.waitForSelector("canvas:not([hidden])");
   await click("Instagram");
   await click("Suggest hashtags");
@@ -128,6 +147,52 @@ try {
   assert.equal(await page.getByText("Review & publish").count(), 0);
   assert.ok((await page.locator(".pub-preview").textContent()).includes("গান"));
   for (const tab of ["History", "Settings", "Compose"]) await click(tab);
+  const draft = page.getByRole("button", { name: "Save draft" });
+  const prepare = page.getByRole("button", { name: /Prepare Upload/ });
+  assert.ok(await draft.isDisabled());
+  await click("Add Instagram account");
+  const label = page.getByLabel("Account label");
+  assert.ok(await label.evaluate((el) => el === document.activeElement));
+  await label.fill("Test channel");
+  await page
+    .getByRole("combobox", { name: "Mode", exact: true })
+    .selectOption("Browser Automation");
+  assert.ok(
+    await page
+      .getByRole("button", { name: "Add account", exact: true })
+      .isDisabled(),
+  );
+  await page
+    .getByRole("combobox", { name: "Browser", exact: true })
+    .selectOption("Brave");
+  await click("Add account");
+  const account = page.getByRole("checkbox", { name: /Test channel/ });
+  await account.waitFor({ timeout: 5000 });
+  assert.ok(await account.isChecked());
+  assert.ok(
+    (await page.locator(".pub-account").innerText()).includes(
+      "Browser Automation · Brave",
+    ),
+  );
+  assert.ok(await prepare.isDisabled());
+  await click("Choose video");
+  await page
+    .locator(".pub-actions .pub-required")
+    .waitFor({ state: "detached", timeout: 5000 });
+  assert.ok(await prepare.isEnabled());
+  await account.uncheck();
+  assert.ok(await draft.isDisabled());
+  assert.ok(await prepare.isDisabled());
+  await click("Select account");
+  assert.ok(await account.evaluate((el) => el === document.activeElement));
+  await account.check();
+  await click("Save draft");
+  assert.deepEqual(
+    await page.evaluate(() =>
+      window.saved.map(({ media, account, draft }) => [media, account, draft]),
+    ),
+    [["clip", "local", true]],
+  );
   assert.deepEqual(errors, []);
   console.log("Publisher layout, hashtags and tabs passed in local Chrome");
 } finally {

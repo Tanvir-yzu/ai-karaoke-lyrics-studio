@@ -57,6 +57,8 @@ export type Job = Omit<Account, "browser"> & {
   actor?: string;
   submitted?: number;
   progress: {
+    browserStep?: string;
+    browserPercent?: number;
     approved?: boolean;
     evidence?: string;
     watch?: number;

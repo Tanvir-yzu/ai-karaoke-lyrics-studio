@@ -1,7 +1,7 @@
 use super::*;
 use rusqlite::OptionalExtension;
 pub const PLATFORMS: [&str; 3] = ["Facebook", "Instagram", "YouTube"];
-pub const MODES: [&str; 3] = ["Assisted", "Smart", "API"];
+pub const MODES: [&str; 4] = ["Assisted", "Smart", "API", "Browser Automation"];
 pub fn field<'a>(v: &'a V, k: &str) -> R<&'a str> {
     v[k].as_str()
         .filter(|x| !x.is_empty())

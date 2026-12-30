@@ -421,6 +421,11 @@ def run(method, p):
     require(site in browser.SITES, "Unsupported platform")
     if method == "launch":
         return browser.launch(account)
+    if method == "automate":
+        from publish_forms import automate
+
+        require(account.get("mode") == "Browser Automation", "Choose Browser Automation")
+        return automate(account, p["file"], p["job"]["body"], p["timeout"])
     if method == "connect":
         return connect(site, account["id"], p["file"], account.get("remote"))
     if method == "disconnect":
@@ -431,7 +436,7 @@ def run(method, p):
         "Unsupported command",
     )
     require(
-        account.get("mode") != "Assisted"
+        account.get("mode") not in ("Assisted", "Browser Automation")
         and not (account.get("mode") == "Smart" and not account.get("remote")),
         "Connect an official API account first",
     )
