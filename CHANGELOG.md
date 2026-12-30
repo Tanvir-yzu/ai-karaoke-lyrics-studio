@@ -1,3 +1,7 @@
+## 0.8.9
+
+- Automated patch from main at 9ff245b45efd. See the release notes for commits since v0.8.8.
+
 ## 0.8.8
 
 - Automated patch from main at 936e57a5ccdf. See the release notes for commits since v0.8.7.
