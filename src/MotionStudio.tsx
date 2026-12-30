@@ -305,27 +305,54 @@ function Workspace({ run, busy, stop, persist }: Props) {
       note("Created " + items.length + " projects in My Projects");
     });
   }
-  function create() {
+  const readySource =
+    mode === "Audio"
+      ? sounds.some((x) => x.id === source)
+      : mode === "Image"
+        ? images.length > 0
+        : !!script.trim() &&
+          (voice !== "Imported" || sounds.some((x) => x.id === source));
+  const useBrief = !m && !readySource && !!brief.trim() && !script.trim();
+  const planHint = m
+    ? ""
+    : useBrief
+      ? "This text will become the script for a silent storyboard. Cloud access requires confirmation."
+      : readySource
+        ? "Your selected input will be turned into a storyboard before cloud planning."
+        : mode === "Script" && script.trim()
+          ? "Select imported narration or choose Silent."
+          : "Paste a script here to start, or choose audio, a script or images on the left.";
+
+  function create(withPlanning = false) {
     if (
       m &&
       !confirm("Replace this storyboard? Undo restores the previous version.")
     )
       return;
+    const fromBrief = withPlanning && useBrief;
+    const inputMode = fromBrief ? "Script" : mode;
+    const inputText = fromBrief ? brief : script;
+    const narration = fromBrief ? "Silent" : voice;
     task("Creating motion project", async () => {
       let sound = sounds.find((x) => x.id === source);
       let assets = p.assets;
-      if (mode === "Script" && !script.trim()) throw Error("Enter a script");
+      if (inputMode === "Script" && !inputText.trim())
+        throw Error("Enter a script");
       if (
-        (mode === "Script" && voice !== "Imported") ||
-        (mode === "Image" && !sound)
+        (inputMode === "Script" && narration !== "Imported") ||
+        (inputMode === "Image" && !sound)
       ) {
-        const realtime = mode === "Script" && voice === "OpenAI Realtime";
-        const speech = mode === "Script" && voice === "Windows TTS";
+        const realtime =
+          inputMode === "Script" && narration === "OpenAI Realtime";
+        const speech = inputMode === "Script" && narration === "Windows TTS";
         sound = await stage("import", () =>
           realtime
-            ? invoke<Asset>("realtime_voice", { text: script, project: p.id })
+            ? invoke<Asset>("realtime_voice", {
+                text: inputText,
+                project: p.id,
+              })
             : invoke<Asset>("motion_voice", {
-                text: speech ? script : "",
+                text: speech ? inputText : "",
                 seconds,
               }),
         );
@@ -343,9 +370,9 @@ function Workspace({ run, busy, stop, persist }: Props) {
       }
       if (!sound) throw Error("Import or select audio");
       const duration = Math.round(sound.duration / 1000);
-      let rows = scriptRows(mode === "Script" ? script : "", duration),
+      let rows = scriptRows(inputMode === "Script" ? inputText : "", duration),
         detected = language;
-      if (mode === "Audio") {
+      if (inputMode === "Audio") {
         if (!(await ensureModel(model, busy))) return;
         const params = {
           asset: sound.id,
@@ -384,50 +411,79 @@ function Workspace({ run, busy, stop, persist }: Props) {
       }
       if (stop()) throw Error("Cancelled");
       const motion = build(sound, rows, detected, span, assets);
-      if (mode === "Script" && voice !== "Silent")
+      if (inputMode === "Script" && narration !== "Silent")
         motion.tracks[0].role = "Voiceover";
-      if (mode === "Image") {
+      if (inputMode === "Image") {
         if (!images.length) throw Error("Import an authorized image");
         motion.scenes.forEach((s, j) => {
           s.assetIds = [images[j % images.length].id];
           s.layers = ["Particles", "Waveform", "Captions"];
         });
       }
-      edit({ assets, motion: validate(motion, assets) });
+      const checked = validate(motion, assets);
+      edit({ assets, motion: checked });
+      if (fromBrief) {
+        modeSet("Script");
+        scriptSet(inputText);
+        voiceSet("Silent");
+        briefSet("");
+      }
       sourceSet(sound.id);
       select(0);
       playhead.current = 0;
       time(0);
       await persist(useStudio.getState().p);
+      if (withPlanning && !stop()) {
+        await requestPlan(checked, assets, fromBrief ? "" : brief);
+      }
     });
   }
   function plan(one: boolean) {
-    if (!m) return;
-    task("Planning visuals", async () => {
-      const scenes = m.scenes
-        .filter((_, j) => !one || i === j)
-        .map((s) => ({ sceneId: s.sceneId, text: sceneText(m, s) }));
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const raw = await gateway<string>("motion", {
-          ...config(provider),
-          project: p.id,
-          brief: { scenes, language: m.language, styleAndAudience: brief },
-        });
-        if (stop()) throw Error("Cancelled");
-        try {
-          change(applyReply(m, raw, p.assets, one ? i : undefined));
-          return;
-        } catch (e) {
-          if (
-            attempt ||
-            !confirm(
-              "Invalid planner response. Request one new plan? Another charge may apply.",
-            )
+    if (!m) return create(true);
+    task("Planning visuals", () =>
+      requestPlan(m, p.assets, brief, one ? i : undefined),
+    );
+  }
+  async function requestPlan(
+    board: Plan,
+    assets: Asset[],
+    direction: string,
+    index?: number,
+  ) {
+    busy("Planning visuals");
+    if (!config(provider).model.trim())
+      throw Error(
+        "Storyboard ready. Set a model for " +
+          provider +
+          " in API Management, then retry planning.",
+      );
+    const scenes = board.scenes
+      .filter((_, j) => index === undefined || index === j)
+      .map((s) => ({ sceneId: s.sceneId, text: sceneText(board, s) }));
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const raw = await gateway<string>("motion", {
+        ...config(provider),
+        project: p.id,
+        brief: {
+          scenes,
+          language: board.language,
+          styleAndAudience: direction,
+        },
+      });
+      if (stop()) throw Error("Cancelled");
+      try {
+        edit({ motion: applyReply(board, raw, assets, index) });
+        return;
+      } catch (e) {
+        if (
+          attempt ||
+          !confirm(
+            "Invalid planner response. Request one new plan? Another charge may apply.",
           )
-            throw e;
-        }
+        )
+          throw e;
       }
-    });
+    }
   }
   function split(ms: number) {
     if (!m || !s || ms < s.startMs + 100 || ms > s.endMs - 100)
@@ -704,7 +760,7 @@ function Workspace({ run, busy, stop, persist }: Props) {
             onChange={(e) => spanSet(+e.target.value)}
           />
         </label>
-        <B variant="default" onClick={create}>
+        <B variant="default" onClick={() => create()}>
           {mode === "Audio" ? "Transcribe & build" : "Build storyboard"}
         </B>
         {mode === "Audio" && <B onClick={batch}>Batch import (up to 8)</B>}
@@ -860,7 +916,13 @@ function Workspace({ run, busy, stop, persist }: Props) {
           Images stay local.
         </small>
         <textarea
-          placeholder="Style and audience for cloud planning"
+          rows={6}
+          className="motionBrief"
+          placeholder={
+            m || readySource
+              ? "Describe the style and audience"
+              : "Paste a script to start a silent storyboard"
+          }
           aria-label="Style and audience"
           value={brief}
           onChange={(e) => briefSet(e.target.value)}
@@ -874,7 +936,13 @@ function Workspace({ run, busy, stop, persist }: Props) {
             <option key={x}>{x}</option>
           ))}
         </select>
-        <B disabled={!m} onClick={() => plan(false)}>
+        {planHint && <small id="motion-plan-hint">{planHint}</small>}
+        <B
+          variant="default"
+          disabled={!m && !readySource && !useBrief}
+          aria-describedby={planHint ? "motion-plan-hint" : undefined}
+          onClick={() => plan(false)}
+        >
           Plan visuals with AI
         </B>
         {s && m && (

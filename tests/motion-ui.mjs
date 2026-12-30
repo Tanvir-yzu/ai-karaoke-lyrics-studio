@@ -12,6 +12,24 @@ try {
     r.fulfill({ path: ".local/motion.wav", contentType: "audio/wav" }),
   );
   await page.addInitScript(() => {
+    localStorage.setItem("DeepSeekModel", "test-model");
+    window.plans = [];
+    function mockPlan(brief) {
+      window.plans.push(brief);
+      return JSON.stringify({
+        version: 1,
+        scenes: brief.scenes.map(({ sceneId }) => ({
+          sceneId,
+          approvedTemplateId: "Growth",
+          visualDescription: "Test illustration",
+          transition: "Fade",
+          animationParameters: { speed: 1, zoom: 1.1 },
+          styleProfile: { accent: "#abc123", font: "Arial", size: 42 },
+          assetIds: [],
+          layers: ["Artwork", "Captions"],
+        })),
+      });
+    }
     window.__TAURI_INTERNALS__ = {
       metadata: {
         currentWindow: { label: "main" },
@@ -20,25 +38,27 @@ try {
       transformCallback: () => 1,
       convertFileSrc: () => "/voice.wav",
       invoke: async (cmd, args) =>
-        cmd === "job"
-          ? true
-          : cmd === "motion_voice"
-            ? {
-                id: "a".repeat(64),
-                duration: 8633000,
-                name: "Voice",
-                kind: "audio",
-                audio: {},
-                format: {},
-                peaks: Array.from({ length: 500 }, (_, i) =>
-                  Math.round(16000 * Math.abs(Math.sin(i / 3))),
-                ),
-              }
-            : cmd === "mix"
-              ? "/voice.wav"
-              : args?.action === "studio_status"
-                ? null
-                : [],
+        cmd === "gateway" && args.action === "motion"
+          ? mockPlan(args.p.brief)
+          : cmd === "job"
+            ? true
+            : cmd === "motion_voice"
+              ? {
+                  id: "a".repeat(64),
+                  duration: 8633000,
+                  name: "Voice",
+                  kind: "audio",
+                  audio: {},
+                  format: {},
+                  peaks: Array.from({ length: 500 }, (_, i) =>
+                    Math.round(16000 * Math.abs(Math.sin(i / 3))),
+                  ),
+                }
+              : cmd === "mix"
+                ? "/voice.wav"
+                : args?.action === "studio_status"
+                  ? null
+                  : [],
     };
     window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
   });
@@ -47,6 +67,40 @@ try {
   const studio = page.getByRole("dialog");
   const click = (name) =>
     studio.getByRole("button", { name, exact: true }).click();
+  const plan = studio.getByRole("button", { name: "Plan visuals with AI" });
+  const brief = studio.getByLabel("Style and audience");
+  assert.ok(await plan.isDisabled());
+  await brief.fill("   ");
+  assert.ok(await plan.isDisabled());
+  const script =
+    "The future begins with innovation, creativity, and the courage to explore.";
+  await brief.fill(script);
+  assert.ok(await plan.isEnabled());
+  assert.ok((await brief.boundingBox()).height > 100);
+  await page.screenshot({ path: ".local/first-plan.png" });
+  await plan.click();
+  await studio
+    .locator(".motionCard")
+    .first()
+    .getByText(/Growth/)
+    .waitFor();
+  assert.equal(
+    await studio.getByPlaceholder("Paste your script").inputValue(),
+    script,
+  );
+  assert.equal(await brief.inputValue(), "");
+  const first = await page.evaluate(() => window.plans[0]);
+  assert.equal(first.styleAndAudience, "");
+  assert.equal(first.scenes[0].text, script);
+  await brief.fill("Minimal illustrations");
+  await plan.click();
+  await page.waitForFunction(() => window.plans.length === 2);
+  assert.deepEqual(await page.evaluate(() => window.plans[1]), {
+    ...first,
+    styleAndAudience: "Minimal illustrations",
+  });
+  await page.reload();
+  await page.getByTitle("AI Motion Studio", { exact: true }).click();
   await click("Script");
   await studio
     .getByPlaceholder("Paste your script")
@@ -55,6 +109,7 @@ try {
     );
   await studio.getByLabel("Scene target").fill("3");
   await studio.getByLabel("Duration (s)").fill("9");
+  assert.ok(await plan.isEnabled());
   await click("Build storyboard");
   await studio.getByTitle("Play", { exact: true }).waitFor();
   await studio.getByLabel("Seek", { exact: true }).fill("1550");
