@@ -142,6 +142,7 @@ export function Jobs({
               "audio",
               "translate",
               "render",
+              "motion_render",
               "import",
             ].includes(j.kind) && (
               <Button

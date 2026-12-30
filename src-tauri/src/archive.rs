@@ -226,6 +226,29 @@ fn unpack(root: &Path, input: &Path) -> R<V> {
                 project[field] = json!(key)
             }
         }
+        if let Some(motion) = project.get_mut("motion") {
+            if motion["audio"] == *old {
+                motion["audio"] = json!(key);
+            }
+            if let Some(tracks) = motion["tracks"].as_array_mut() {
+                for t in tracks {
+                    if t["asset"] == *old {
+                        t["asset"] = json!(key);
+                    }
+                }
+            }
+            if let Some(scenes) = motion["scenes"].as_array_mut() {
+                for scene in scenes {
+                    if let Some(list) = scene["assetIds"].as_array_mut() {
+                        for item in list {
+                            if *item == *old {
+                                *item = json!(key);
+                            }
+                        }
+                    }
+                }
+            }
+        }
         if let Some(layers) = project["layers"].as_array_mut() {
             for layer in layers {
                 if layer["asset"] == *old {
@@ -349,12 +372,15 @@ mod tests {
         let k = hash("file");
         fs::create_dir(root.join(&k)).unwrap();
         fs::write(root.join(&k).join("audio.wav"), b"RIFF0000WAVEtest bytes").unwrap();
-        let v = json!({"version":1,"audio":k,"assets":[{"id":k,"kind":"audio","audio":{}}],"lines":[{"text":"歌曲"}]});
+        let v = json!({"version":1,"audio":k,"motion":{"audio":k,"tracks":[{"asset":k}],"scenes":[{"assetIds":[k]}]},"assets":[{"id":k,"kind":"audio","audio":{}}],"lines":[{"text":"歌曲"}]});
         let path = root.join("test.akls");
         pack(root, &path, &v, true).unwrap();
         let copy = unpack(root, &path).unwrap();
         assert_eq!(copy["lines"], v["lines"]);
         assert_ne!(copy["audio"], k);
+        assert_eq!(copy["motion"]["audio"], copy["audio"]);
+        assert_eq!(copy["motion"]["tracks"][0]["asset"], copy["audio"]);
+        assert_eq!(copy["motion"]["scenes"][0]["assetIds"][0], copy["audio"]);
         assert_eq!(
             fs::read(copy["assets"][0]["src"].as_str().unwrap()).unwrap(),
             b"RIFF0000WAVEtest bytes"

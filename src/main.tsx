@@ -1,3 +1,4 @@
+import { MotionStudio } from "./MotionStudio";
 import { Settings, type SettingsPage } from "./Settings";
 import { ExportProgress, type ExportStatus } from "./ExportProgress";
 import { Quality as ExportCenter } from "./Quality";
@@ -300,7 +301,8 @@ function Studio({ initialMessage = "", restored = false } = {}) {
       Start(undefined);
       audio.current?.pause();
     }
-    if (name === "Audio Editor") audio.current?.pause();
+    if (name === "Audio Editor" || name === "AI Motion Studio")
+      audio.current?.pause();
     if (name === "Dashboard") {
       close();
       Tab("Translation");
@@ -1089,6 +1091,15 @@ function Studio({ initialMessage = "", restored = false } = {}) {
     </div>
   );
   const modalBody = () => {
+    if (modal === "AI Motion Studio")
+      return (
+        <MotionStudio
+          run={run}
+          busy={Busy}
+          stop={() => cancel.current}
+          persist={persist}
+        />
+      );
     if (modal === "AI Sync Doctor")
       return (
         <Doctor
@@ -1355,6 +1366,7 @@ function Studio({ initialMessage = "", restored = false } = {}) {
                     await worker("download", { model });
                   });
               } else if (k === "import") importFiles();
+              else if (k === "motion_render") open("AI Motion Studio");
               else if (k === "render" && preset) {
                 if (preset.masterEnd > (song?.duration || 0))
                   return fail(
@@ -1822,6 +1834,7 @@ function Studio({ initialMessage = "", restored = false } = {}) {
             tabIndex={-1}
             className={
               "panel modal" +
+              (modal === "AI Motion Studio" ? " motionDialog" : "") +
               (modal === "Settings" ? " settingsModal" : "") +
               (modal === "AI Sync Doctor" ? " wide" : "") +
               (modal === "Social Media Publisher" ? " publisher-modal" : "")

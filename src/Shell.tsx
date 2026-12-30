@@ -1,4 +1,5 @@
 import {
+  Clapperboard,
   Home,
   Stethoscope,
   PlusSquare,
@@ -24,6 +25,7 @@ import { useState, useEffect } from "react";
 import { project } from "./services";
 const nav = [
   "Dashboard",
+  "AI Motion Studio",
   "AI Sync Doctor",
   "New Project",
   "My Projects",
@@ -43,6 +45,7 @@ const nav = [
 ];
 const glyphs = [
   Home,
+  Clapperboard,
   Stethoscope,
   PlusSquare,
   Folder,
@@ -69,6 +72,8 @@ const labels: Record<string, string[]> = {
     ",",
   ),
 };
+labels.zh.splice(1, 0, "AI Motion Studio");
+labels.bn.splice(1, 0, "AI Motion Studio");
 const limits = {
   library: [19, 31, 23],
   inspector: [22, 32, 26],

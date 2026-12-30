@@ -6,6 +6,13 @@ use std::collections::BTreeSet;
 const CLI: &str = "node_modules/hyperframes/bin/hyperframes.mjs";
 fn runtime(root: &Path) -> R<V> {
     let dir = root.join("hyperframes-0.10.82");
+    let lock = fs::read_to_string(dir.join("package-lock.json"))
+        .map_err(|_| "Install HyperFrames 0.10.82 or select Native")?;
+    if lock.replace("\r\n", "\n")
+        != include_str!("../../scripts/hyperframes/package-lock.json").replace("\r\n", "\n")
+    {
+        return Err("Unexpected HyperFrames dependency lock".into());
+    }
     let raw = fs::read(dir.join("runtime.json"))
         .map_err(|_| "Install HyperFrames 0.10.82 or select Native")?;
     let manifest: V = serde_json::from_slice(&raw).map_err(err)?;
@@ -191,7 +198,10 @@ pub async fn hyperframes(
         if (duration * 1000. - ms as f64).abs() > 1. {
             return Err("Audio duration mismatch".into());
         }
-        let frames = (duration * fps as f64).ceil() as u64;
+        let frames = ((duration * 1e6).round() as u64 * fps).div_ceil(1_000_000);
+        if frames > 216000 {
+            return Err("Limit HyperFrames exports to 216000 frames".into());
+        }
         let dir = if let Some(d) = smoke() {
             d
         } else {
@@ -204,6 +214,11 @@ pub async fn hyperframes(
             };
             out.path().to_owned()
         };
+        let needed = ms * 4000 + 32_000_000;
+        if updates::available(&dir)? < needed || updates::available(&std::env::temp_dir())? < needed
+        {
+            return Err("Insufficient free space for motion export".into());
+        }
         let emit = |msg: &str| {
             let _ = app.emit("motion_progress", msg);
         };
@@ -247,8 +262,22 @@ pub async fn hyperframes(
         );
         fs::write(project.join("index.html"), page).map_err(err)?;
         let visual = temp.path().join("video.mp4");
+        let guard = temp.path().join("offline.cjs");
+        fs::write(&guard, include_str!("motion-network.cjs")).map_err(err)?;
         let mut c = Command::new(rt["node"].as_str().unwrap());
         clean(&mut c, temp.path());
+        // Chrome on Windows cannot bootstrap the sandbox under a fabricated USERPROFILE.
+        // Puppeteer still creates a fresh --user-data-dir under the temporary root.
+        for key in [
+            "USERPROFILE",
+            "SystemDrive",
+            "PROCESSOR_ARCHITECTURE",
+            "NUMBER_OF_PROCESSORS",
+        ] {
+            if let Some(v) = std::env::var_os(key) {
+                c.env(key, v);
+            }
+        }
         let mut paths =
             vec![PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32")];
         for k in ["node", "ffmpeg", "ffprobe"] {
@@ -270,6 +299,8 @@ pub async fn hyperframes(
             .env("NO_PROXY", "localhost,127.0.0.1")
             .env("NODE_USE_ENV_PROXY", "1")
             .arg("--max-old-space-size=2048")
+            .arg("--require")
+            .arg(guard)
             .arg(s.root.join("hyperframes-0.10.82").join(CLI))
             .arg("render")
             .arg(&project)
@@ -306,11 +337,17 @@ pub async fn hyperframes(
             }
         };
         let status = tokio::select! {
-        _=watch=>unreachable!(),
-               result=child.wait()=>result.map_err(err)?,
-               _=s.cloud_stop.notified()=>{kill_tree(pid).await;return Err("Cancelled".into())},
-               _=tokio::time::sleep(Duration::from_secs(1800))=>{kill_tree(pid).await;return Err("HyperFrames timed out".into())}
-               };
+            _ = watch => unreachable!(),
+            result = child.wait() => result.map_err(err)?,
+            _ = s.cloud_stop.notified() => {
+                kill_tree(pid).await;
+                return Err("Cancelled".into())
+            },
+            _ = tokio::time::sleep(Duration::from_secs(1800)) => {
+                kill_tree(pid).await;
+                return Err("HyperFrames timed out".into())
+            }
+        };
         if !status.success() {
             let bytes = fs::read(log).map_err(err)?;
             return Err(format!(
@@ -365,7 +402,7 @@ pub async fn hyperframes(
             || !streams.iter().any(|x| {
                 x["width"] == w
                     && x["height"] == h
-                    && x["nb_frames"] == frames.to_string()
+                    && x["nb_frames"].as_str().and_then(|n| n.parse::<u64>().ok()) == Some(frames)
                     && x["r_frame_rate"] == format!("{fps}/1")
             })
             || (media::duration(&s, &out).await? - duration).abs() > 0.08
@@ -383,11 +420,14 @@ pub async fn hyperframes(
     work.await
 }
 async fn kill_tree(pid: u32) {
-    let _ = Command::new("taskkill.exe")
-        .creation_flags(0x08000000)
-        .args(["/PID", &pid.to_string(), "/T", "/F"])
-        .output()
-        .await;
+    let _ = Command::new(
+        PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_default())
+            .join("System32/taskkill.exe"),
+    )
+    .creation_flags(0x08000000)
+    .args(["/PID", &pid.to_string(), "/T", "/F"])
+    .output()
+    .await;
 }
 #[cfg(test)]
 mod tests {
@@ -404,6 +444,23 @@ mod tests {
         );
         assert!(!html.contains("evil()"));
         assert!(html.contains("default-src 'none'"));
+    }
+    #[test]
+    fn clean_environment() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut cmd = Command::new("node");
+        clean(&mut cmd, dir.path());
+        for (key, _) in cmd.as_std().get_envs() {
+            let name = key.to_string_lossy().to_uppercase();
+            assert!(![
+                "OPENAI_API_KEY",
+                "DEEPSEEK_API_KEY",
+                "HF_TOKEN",
+                "NODE_OPTIONS",
+                "TAURI_ENV_PLATFORM"
+            ]
+            .contains(&name.as_str()));
+        }
     }
     #[test]
     fn missing_runtime() {

@@ -4,9 +4,14 @@ export function motionPaint(canvas, plan, ms, peaks, onsets, images) {
     w = canvas.width,
     h = canvas.height,
     u = Math.min(w, h) / 720;
-  const t = Math.min(ms, plan.durationMs - 0.001);
+  const t = Math.min(
+    (Math.round((ms * plan.fps) / 1000) * 1000) / plan.fps,
+    plan.durationMs - 0.001,
+  );
   const s =
-    plan.scenes.find((x) => x.startMs <= t && x.endMs > t) || plan.scenes[0];
+    plan.scenes.find(
+      (x) => x.startMs <= Math.round(t) && x.endMs > Math.round(t),
+    ) || plan.scenes[0];
   const elapsed = t - s.startMs,
     progress = elapsed / (s.endMs - s.startMs),
     phase = (elapsed / 1000) * s.animationParameters.speed;

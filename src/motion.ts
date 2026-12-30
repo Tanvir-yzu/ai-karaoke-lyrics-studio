@@ -58,6 +58,18 @@ const track = z.strictObject({
 });
 export type Track = z.infer<typeof track>;
 export function mixMotion(p: Plan) {
+  const [main] = p.tracks;
+  if (
+    p.tracks.length === 1 &&
+    main.asset === p.audio &&
+    !main.mute &&
+    main.volume === 100 &&
+    !main.start &&
+    !main.offset &&
+    !main.fade &&
+    main.end === p.durationMs
+  )
+    return [];
   return p.tracks.map((t) => ({
     kind: "audio" as const,
     asset: t.asset,
@@ -85,9 +97,9 @@ export function newTrack(
     fade: 0,
   };
 }
-const schema = z.strictObject({
+export const motionSchema = z.strictObject({
   version: z.literal(1),
-  tracks: z.array(track).max(16).default([]),
+  tracks: z.array(track).max(16),
   durationMs: time.positive(),
   audio: asset,
   language: z.string().max(40),
@@ -98,7 +110,7 @@ const schema = z.strictObject({
   transcript: z.array(segment).max(5000),
   scenes: z.array(scene).min(1).max(1500),
 });
-export type Plan = z.infer<typeof schema>;
+export type Plan = z.infer<typeof motionSchema>;
 export type Scene = z.infer<typeof scene>;
 export type Segment = z.infer<typeof segment>;
 export function issues(p: Plan) {
@@ -139,11 +151,14 @@ export function repair(p: Plan): Plan {
       ...s,
       startMs: edges[i],
       endMs: edges[i + 1],
+      transcriptSegmentIds: p.transcript
+        .filter((t) => t.startMs < edges[i + 1] && t.endMs > edges[i])
+        .map((t) => t.id),
     })),
   };
 }
 export function validate(data: unknown, assets: Asset[]) {
-  const p = schema.parse(data);
+  const p = motionSchema.parse(data);
   const source = assets.find((a) => a.id === p.audio && a.audio);
   if (!source || Math.round(source.duration / 1000) !== p.durationMs)
     throw Error("Audio changed or unavailable");
