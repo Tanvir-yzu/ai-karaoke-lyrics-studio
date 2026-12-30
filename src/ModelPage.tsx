@@ -91,6 +91,33 @@ export function ModelPage({ run }: { run: Run }) {
               {v ? "Installed" : "Missing"}
             </div>
           ))}
+          <small>
+            For transcription only, download or import a Faster-Whisper model
+            below, select it and choose CPU under Transcribe. Start with Base.
+            Leave Use isolated vocals and Auto Generate includes WhisperX off to
+            work without PyTorch.
+          </small>
+          <small>
+            WhisperX alignment and Demucs vocal separation need PyTorch. Demucs
+            also needs safetensors to load its model. Install the optional
+            packages first, even for GPU use. For Mandarin alignment, also
+            download WhisperX · Mandarin below.
+          </small>
+          <B
+            onClick={() => {
+              if (
+                confirm(
+                  "Install or repair CPU PyTorch, WhisperX and Demucs in the app data folder? Requires several GB of free space and internet.",
+                )
+              )
+                run("Installing optional packages…", async () => {
+                  await worker("install", {});
+                  D(await worker("status"));
+                });
+            }}
+          >
+            Install or repair optional AI packages
+          </B>
           {status.cuda > 0 && (
             <B
               onClick={() => {
@@ -108,58 +135,43 @@ export function ModelPage({ run }: { run: Run }) {
               Install Faster-Whisper CUDA libraries
             </B>
           )}
-          {status.cuda > 0 && status.modules.whisperx && (
-            <>
-              <B
-                onClick={() => {
-                  if (
-                    confirm(
-                      "Install CUDA PyTorch for WhisperX and Demucs from PyTorch in app storage? About 3 GB download. Keep 12 GB free during installation.",
+          {status.cuda > 0 &&
+            status.modules.whisperx &&
+            status.modules.torch && (
+              <>
+                <B
+                  onClick={() => {
+                    if (
+                      confirm(
+                        "Install CUDA PyTorch for WhisperX and Demucs from PyTorch in app storage? About 3 GB download. Keep 12 GB free during installation.",
+                      )
                     )
-                  )
-                    run("Installing CUDA PyTorch…", async () => {
-                      await worker("install", { torchCuda: true });
+                      run("Installing CUDA PyTorch…", async () => {
+                        await worker("install", { torchCuda: true });
+                        setGpuName(await worker<string>("test_alignment_cuda"));
+                      });
+                  }}
+                >
+                  Install CUDA PyTorch for WhisperX and Demucs
+                </B>
+                <B
+                  onClick={() =>
+                    run("Testing CUDA PyTorch…", async () => {
                       setGpuName(await worker<string>("test_alignment_cuda"));
-                    });
-                }}
-              >
-                Install CUDA PyTorch for WhisperX
-              </B>
-              <B
-                onClick={() =>
-                  run("Testing CUDA PyTorch…", async () => {
-                    setGpuName(await worker<string>("test_alignment_cuda"));
-                    edit({ alignmentDevice: "cuda" });
-                  })
-                }
-              >
-                Test and enable CUDA alignment
-              </B>
-              {gpuName && (
-                <small>
-                  PyTorch GPU test passed on {gpuName}. Alignment device is{" "}
-                  {p.alignmentDevice}.
-                </small>
-              )}
-            </>
-          )}
-          {(!status.modules.whisperx || !status.modules.demucs) && (
-            <B
-              onClick={() => {
-                if (
-                  confirm(
-                    "Install optional CPU WhisperX and Demucs packages in the app data folder? Requires several GB of free space and internet.",
-                  )
-                )
-                  run("Installing optional packages…", async () => {
-                    await worker("install", {});
-                    D(await worker("status"));
-                  });
-              }}
-            >
-              Install optional AI packages
-            </B>
-          )}
+                      edit({ alignmentDevice: "cuda" });
+                    })
+                  }
+                >
+                  Test and enable CUDA alignment
+                </B>
+                {gpuName && (
+                  <small>
+                    PyTorch GPU test passed on {gpuName}. Alignment device is{" "}
+                    {p.alignmentDevice}.
+                  </small>
+                )}
+              </>
+            )}
           <p>
             Import only trusted model folders. Choose a model folder, then
             storage for a private copy. Imports override the matching shared

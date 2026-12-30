@@ -4,22 +4,17 @@ import contextlib
 import hashlib
 import json
 import os
+import ssl
 import sys
+import time
 import unicodedata
 import uuid
 from difflib import SequenceMatcher
 from importlib.util import find_spec
 from pathlib import Path
 
-if os.environ.get("STUDIO_DATA"):
-    option = Path(os.environ["STUDIO_DATA"]) / "optional"
-    if option.is_dir():
-        sys.path.insert(0, str(option))
-for directory in reversed(sys.path):
-    for package in ("cublas", "cuda_nvrtc"):
-        bl = Path(directory) / "nvidia" / package / "bin"
-        if bl.is_dir():
-            os.environ["PATH"] = str(bl) + os.pathsep + os.environ["PATH"]
+# Load core dependencies before adding optional packages. On Windows a loaded
+# regex extension would otherwise lock the optional copy during a repair.
 import regex
 from pypinyin import Style, lazy_pinyin
 
@@ -28,6 +23,16 @@ ROOT = Path(
         "STUDIO_DATA", Path(os.getenv("LOCALAPPDATA", ".")) / "studio.karaoke.lyrics"
     )
 )
+if os.environ.get("STUDIO_DATA") or os.environ.get("LOCALAPPDATA"):
+    option = ROOT / "optional"
+    if option.is_dir():
+        sys.path.insert(0, str(option))
+for directory in reversed(sys.path):
+    for package in ("cublas", "cuda_nvrtc"):
+        bl = Path(directory) / "nvidia" / package / "bin"
+        if bl.is_dir():
+            os.environ["PATH"] = str(bl) + os.pathsep + os.environ["PATH"]
+
 ZH = ROOT / "models" / "zh"
 GPU_PACKAGES = ROOT / "torch-cu128-2.11"
 SHA = "de031fd4b29e0c0667e5346450fadfe1326c89936b888b59c4ede608db763ee4"
@@ -288,7 +293,15 @@ def status():
         "available": psutil.virtual_memory().available,
         "gpu": gpu_memory(),
         "modules": {
-            m: bool(find_spec(m)) for m in ["faster_whisper", "whisperx", "demucs"]
+            m: bool(find_spec(m))
+            for m in [
+                "faster_whisper",
+                "torch",
+                "torchaudio",
+                "safetensors",
+                "whisperx",
+                "demucs",
+            ]
         },
         "models": {},
         "zh": (ZH / "pytorch_model.bin").exists()
@@ -315,6 +328,39 @@ def status():
     return data
 
 
+def hub_request(request, *args, **kwargs):
+    # Hub versions wrap TLS EOFs in different HTTP client exceptions.
+    for attempt in range(3):
+        try:
+            return request(*args, **kwargs)
+        except Exception as exc:
+            detail = str(exc).lower()
+            if (
+                "certificate_verify_failed" in detail
+                or "certificate verify failed" in detail
+            ):
+                raise RuntimeError(
+                    "Hugging Face certificate verification failed. Check your system clock "
+                    "and network certificate settings, or use an installed model."
+                ) from exc
+            if not isinstance(exc, (ssl.SSLEOFError, ConnectionResetError)) and not any(
+                marker in detail
+                for marker in (
+                    "unexpected_eof_while_reading",
+                    "unexpected eof",
+                    "connection reset by peer",
+                )
+            ):
+                raise
+            if attempt == 2:
+                raise RuntimeError(
+                    "The HTTPS connection to Hugging Face closed during download after "
+                    "3 attempts. Check your connection or proxy, then retry in AI Model "
+                    "Manager. You can also select an installed model for offline use."
+                ) from exc
+            time.sleep(2**attempt)
+
+
 def download(model, report):
     os.environ.setdefault("HF_HUB_DOWNLOAD_TIMEOUT", "90")
     from faster_whisper.utils import _MODELS
@@ -331,17 +377,17 @@ def download(model, report):
                 "pytorch_model.bin",
             ]
         ):
-            hf_hub_download(repo, name, revision=REV, local_dir=ZH)
+            hub_request(hf_hub_download, repo, name, revision=REV, local_dir=ZH)
             report({"files": idx + 1, "total": 5})
         if digest(ZH / "pytorch_model.bin") != SHA:
             raise ValueError("Invalid Mandarin weights")
     else:
         if model not in MODELS:
             raise ValueError("Unknown model")
-        info = model_info(_MODELS[model], files_metadata=True)
+        info = hub_request(model_info, _MODELS[model], files_metadata=True)
         files = [f for f in info.siblings if f.rfilename in FILES]
         for idx, f in enumerate(files):
-            file = hf_hub_download(info.id, f.rfilename, revision=info.sha)
+            file = hub_request(hf_hub_download, info.id, f.rfilename, revision=info.sha)
             if f.lfs and digest(file) != f.lfs.sha256:
                 raise ValueError("Weight checksum mismatch")
             report({"files": idx + 1, "total": len(files)})
@@ -355,8 +401,6 @@ _loaded = None
 
 
 def transcribe(audio, p, report):
-    import time
-
     from faster_whisper import BatchedInferencePipeline, WhisperModel
 
     global _loaded
@@ -596,6 +640,11 @@ def execute(cmd, p, report):
         import subprocess
 
         engine = Path(__file__).parent
+        wheels = engine
+        if engine.name == "ai-engine":
+            staged = engine.parent / ".local" / "resources" / "engine"
+            if (staged / "demucs-4.0.1-py3-none-any.whl").is_file():
+                wheels = staged
         gpu = p.get("torchCuda")
         dest = GPU_PACKAGES if gpu else ROOT / "optional"
         dest.mkdir(exist_ok=True, parents=True)
@@ -609,6 +658,7 @@ def execute(cmd, p, report):
                 "--isolated",
                 "--only-binary=:all:",
                 "--no-deps",
+                "--no-compile",
                 "--upgrade",
                 *(
                     [
@@ -624,7 +674,7 @@ def execute(cmd, p, report):
                     if gpu
                     else [
                         "--find-links",
-                        str(engine),
+                        str(wheels),
                         "--target",
                         str(dest),
                         "-r",
@@ -747,7 +797,8 @@ def execute(cmd, p, report):
         from huggingface_hub import hf_hub_download
         from scipy.io import wavfile
 
-        weights = hf_hub_download(
+        weights = hub_request(
+            hf_hub_download,
             "adefossez/HTDemucs",
             "955717e8.safetensors",
             revision="bf35a81b663819a8255c8fefee17f9d812b786b5",
@@ -809,6 +860,21 @@ def main(raw):
                     req["command"], req["params"], lambda x: send(progress=x)
                 )
             )
+        except ModuleNotFoundError as e:
+            message = str(e)
+            command = req.get("command")
+            if command in ("align", "separate", "test_alignment_cuda"):
+                message += (
+                    ". Open AI Model Manager and choose Install or repair optional AI packages "
+                    "for PyTorch, WhisperX and Demucs. Retry on CPU first."
+                )
+                if (
+                    command == "test_alignment_cuda"
+                    or req["params"].get("device") == "cuda"
+                ):
+                    message += " For NVIDIA GPU use, install CUDA PyTorch there and run the CUDA alignment test."
+                message += " For transcription only, turn off Use isolated vocals and Auto Generate includes WhisperX."
+            send(error={"kind": type(e).__name__, "message": message[:800]})
         except Exception as e:  # noqa: BLE001 - convert worker failures to protocol errors
             send(error={"kind": type(e).__name__, "message": str(e)[:800]})
 

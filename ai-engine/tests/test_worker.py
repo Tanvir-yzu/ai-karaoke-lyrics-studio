@@ -2,12 +2,41 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
 ENGINE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ENGINE))
 import worker as w
+
+
+def test_hub_retries_wrapped_ssl_eof(monkeypatch):
+    sleep = Mock()
+    monkeypatch.setattr(w.time, "sleep", sleep)
+    request = Mock(
+        side_effect=[OSError("SSLError: [SSL: UNEXPECTED_EOF_WHILE_READING]"), "ok"]
+    )
+    assert w.hub_request(request, "tiny", files_metadata=True) == "ok"
+    request.assert_called_with("tiny", files_metadata=True)
+    sleep.assert_called_once_with(1)
+
+
+def test_hub_stops_after_three_attempts(monkeypatch):
+    monkeypatch.setattr(w.time, "sleep", Mock())
+    request = Mock(side_effect=ConnectionResetError())
+    with pytest.raises(RuntimeError, match="3 attempts"):
+        w.hub_request(request)
+    assert request.call_count == 3
+
+
+def test_hub_does_not_retry_validation_errors():
+    request = Mock(side_effect=OSError("[SSL: CERTIFICATE_VERIFY_FAILED]"))
+    with pytest.raises(RuntimeError, match="certificate verification failed"):
+        w.hub_request(request)
+    request.assert_called_once()
+    with pytest.raises(ValueError, match="invalid model"):
+        w.hub_request(Mock(side_effect=ValueError("invalid model")))
 
 
 def test_phrase():
@@ -159,3 +188,36 @@ def test_resources_and_bounds(monkeypatch, tmp_path):
 def test_gpu_absent_is_unknown(monkeypatch, tmp_path):
     monkeypatch.setenv("SystemRoot", str(tmp_path))
     assert w.gpu_memory() == []
+
+
+@pytest.mark.parametrize(
+    "command,device",
+    [
+        ("align", "cpu"),
+        ("separate", "cpu"),
+        ("separate", "cuda"),
+        ("test_alignment_cuda", "cuda"),
+    ],
+)
+def test_missing_package_guidance(monkeypatch, capsys, command, device):
+    monkeypatch.setitem(sys.modules, "torch", None)
+    assert not w.status()["modules"]["torch"]
+    missing = "torch"
+    if device == "cpu":
+        missing = "nltk" if command == "align" else "safetensors"
+        monkeypatch.setitem(sys.modules, missing, None)
+        if missing == "safetensors":
+            assert not w.status()["modules"]["safetensors"]
+    request = {
+        "version": 1,
+        "command": command,
+        "params": {"device": device, "audio": "unused"},
+    }
+    w.main(json.dumps(request))
+    error = json.loads(capsys.readouterr().out)["error"]
+    assert error["kind"] == "ModuleNotFoundError"
+    assert missing in error["message"]
+    assert "PyTorch" in error["message"]
+    assert "AI Model Manager" in error["message"]
+    assert "Install or repair optional AI packages" in error["message"]
+    assert ("CUDA PyTorch" in error["message"]) == (device == "cuda")

@@ -1,3 +1,9 @@
+## 0.8.1
+
+- Show PyTorch, torchaudio and safetensors in AI Model Manager and keep the optional package repair action available.
+- Explain how to restore missing WhisperX and Demucs dependencies or transcribe without them.
+- Retry interrupted Hugging Face downloads and keep certificate and model checksum verification enabled.
+
 ## 0.8.0
 
 - Added the resizable Creator Studio workspace, Sync Doctor review, multilingual editing and translation typography.
