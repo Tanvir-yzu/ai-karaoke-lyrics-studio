@@ -119,6 +119,7 @@ export async function render(
   progress: (label: string, stats?: FrameStats) => void,
   stop: () => boolean,
   motionFrame?: (canvas: HTMLCanvasElement, us: number) => void,
+  motionMix?: ReturnType<typeof mix>,
 ) {
   const sound = p.assets.find((a) => a.id === p.audio),
     visual = p.assets.find((a) => a.id === p.visual);
@@ -188,7 +189,7 @@ export async function render(
       config: {
         asset: p.audio,
         duration: masterDuration(p),
-        clips: mix(p),
+        clips: motionMix ?? mix(p),
         master: masterFor(p),
         width: p.width,
         height: p.height,

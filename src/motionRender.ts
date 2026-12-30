@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type Project } from "./model";
-import { beats, validate, dimensions, type Plan } from "./motion";
+import { mixMotion, beats, validate, dimensions, type Plan } from "./motion";
 import { motionPaint } from "./motionPaint.js";
 import { render, url } from "./services";
 
@@ -39,9 +39,15 @@ export async function exportMotion(
     encoder: "auto",
   };
   if (plan.renderer === "HyperFrames") {
-    return invoke<string>("hyperframes", { plan });
+    const peaks = p.assets.find((a) => a.id === plan.audio)!.peaks;
+    return invoke<string>("hyperframes", {
+      plan,
+      peaks,
+      onsets: beats(peaks, plan.durationMs),
+      clips: mixMotion(plan),
+    });
   }
   const draw = await prepareMotion(p, plan);
   if (stop()) throw Error("Cancelled");
-  return render(settings, progress, stop, draw);
+  return render(settings, progress, stop, draw, mixMotion(plan));
 }

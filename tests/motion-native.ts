@@ -41,6 +41,19 @@ async function smoke() {
   validate(saved.motion, assets);
   const start = performance.now();
   const output = await exportMotion(saved, report, () => false);
+  report("Native " + output + " " + Math.round(performance.now() - start));
+  report(
+    JSON.stringify(
+      motion.scenes.map((s) => [s.startMs, s.endMs, s.approvedTemplateId]),
+    ),
+  );
+  const hfStart = performance.now();
+  const hf = await exportMotion(
+    { ...saved, motion: { ...motion, renderer: "HyperFrames" } },
+    report,
+    () => false,
+  );
+  report("HF " + hf + " " + Math.round(performance.now() - hfStart));
   report(
     "PASS " +
       Math.round(performance.now() - start) +

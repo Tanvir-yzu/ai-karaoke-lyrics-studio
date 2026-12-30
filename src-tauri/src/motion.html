@@ -1,0 +1,26 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'">
+<style>body{margin:0;background:#090d21}canvas{display:block}</style></head>
+<body><div id="motion" data-composition-id="motion" data-start="0" data-width="@W@" data-height="@H@" data-duration="@D@" data-fps="@FPS@">
+<canvas width="@W@" height="@H@"></canvas>@IMAGES@</div>
+<script>
+@PAINT@
+const [plan,peaks,onsets] = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob("@DATA@"), c=>c.charCodeAt(0))));
+const images = new Map(Array.from(document.images, img=>[img.id,img]));
+const canvas = document.querySelector("canvas");
+let clock=0;
+function draw(time){
+ clock=time;
+ motionPaint(canvas,plan,Math.round(time*plan.fps)*1000/plan.fps,peaks,onsets,images);
+ return timeline;
+}
+const timeline={
+ duration:()=>@D@,totalDuration:()=>@D@,seek:draw,
+ time:t=>t===undefined?clock:draw(t),totalTime:t=>t===undefined?clock:draw(t),
+ pause:()=>timeline,paused:()=>true,play:()=>timeline,
+ progress:t=>t===undefined?clock/@D@:draw(t*@D@),getChildren:()=>[]
+};
+window.__timelines={motion:timeline};
+window.addEventListener("load",()=>draw(clock));
+</script></body></html>

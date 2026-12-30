@@ -6,6 +6,7 @@ mod jobs;
 mod master;
 mod media;
 mod mix;
+mod motion;
 mod network;
 mod publish_queue;
 mod publisher;
@@ -575,6 +576,9 @@ fn main() {
             project,
             worker,
             cancel,
+            motion::motion_voice,
+            motion::motion_runtime,
+            motion::hyperframes,
             media::import_media,
             media::import_audio,
             media::export_audio,

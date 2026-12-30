@@ -7,6 +7,8 @@ pub struct Clip {
     end: u64,
     offset: u64,
     volume: u32,
+    #[serde(default)]
+    fade: u64,
 }
 fn filters(clips: &[Clip]) -> R<String> {
     if clips.is_empty() || clips.len() > 128 {
@@ -21,9 +23,18 @@ fn filters(clips: &[Clip]) -> R<String> {
         }
         let start = c.offset as f64 / 1e6;
         let duration = (c.end - c.start) as f64 / 1e6;
+        if c.fade > (c.end - c.start) / 2 {
+            return Err("Fade exceeds clip".into());
+        }
+        let d = c.fade as f64 / 1e6;
+        let fade = if c.fade == 0 {
+            String::new()
+        } else {
+            format!("afade=t=in:d={d},afade=t=out:st={}:d={d},", duration - d)
+        };
         let gain = c.volume as f64 / 100.;
         let samples = (c.start * 44100 + 500000) / 1000000;
-        spec+=&format!("[{}:a]atrim=start={start}:duration={duration},asetpts=PTS-STARTPTS,volume={gain},adelay={samples}S:all=1[c{i}];",i+1);
+        spec+=&format!("[{}:a]atrim=start={start}:duration={duration},asetpts=PTS-STARTPTS,volume={gain},{fade}adelay={samples}S:all=1[c{i}];",i+1);
         labels += &format!("[c{i}]")
     }
     Ok(format!(
@@ -152,6 +163,7 @@ mod tests {
             end: 1500000,
             offset: 200000,
             volume: 75,
+            fade: 0,
         };
         let f = filters(&[c]).unwrap();
         assert!(f.contains("adelay=22050S"));

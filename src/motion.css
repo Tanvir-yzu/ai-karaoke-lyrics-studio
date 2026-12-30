@@ -1,0 +1,169 @@
+.modal.motionDialog {
+  width: 98vw;
+  max-height: 97vh;
+  height: 97vh;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.modal.motionDialog > .row:first-child {
+  margin-bottom: 0.6rem;
+}
+.motion {
+  display: grid;
+  grid-template-columns: minmax(235px, 23%) 1fr minmax(240px, 23%);
+  grid-template-rows: auto minmax(0, 1fr) minmax(145px, 25%);
+  gap: 0.75rem;
+  flex: 1;
+  min-height: 0;
+}
+.motionTools,
+.motionBottom {
+  grid-column: 1/-1;
+  min-width: 0;
+  overflow: auto;
+}
+.motion .row {
+  gap: 0.45rem;
+}
+.motion .row > * {
+  flex-shrink: 0;
+}
+.motion .row > .grow {
+  min-width: 5rem;
+  flex: 1;
+}
+.motion .row select,
+.motion .row input {
+  width: auto;
+  max-width: 16rem;
+}
+.motion .motionTools input {
+  max-width: none;
+}
+.motionSide,
+.motionCenter,
+.motionBottom {
+  border: 1px solid var(--stroke);
+  border-radius: 10px;
+  padding: 0.75rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  overflow: auto;
+}
+.motionSide > *,
+.motionBottom > * {
+  flex: none;
+}
+.motionSide label,
+.motionBottom label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+.motionSide label > * {
+  max-width: 53%;
+}
+.motionSide textarea {
+  width: 100%;
+  font: inherit;
+  resize: vertical;
+  padding: 0.5rem;
+}
+.motionSide h3,
+.motionSide summary {
+  font-weight: 600;
+  color: var(--accent);
+  margin: 0.4rem 0;
+}
+.motionCard,
+.motionCue {
+  display: grid;
+  padding: 0.7rem;
+  gap: 0.35rem;
+  text-align: left;
+  background: var(--raised);
+  border: 1px solid transparent;
+  border-radius: 0.6rem;
+}
+.motion .chosen {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--raised));
+}
+.motionCenter {
+  font-variant-numeric: tabular-nums;
+}
+.motionStage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  grid-template: 100% / 100%;
+  border-radius: 8px;
+  background: radial-gradient(ellipse at 50% 20%, #2c2350, #080914);
+  text-align: center;
+  color: #eee;
+}
+.motionStage svg {
+  margin: 0 auto 1rem;
+  width: 4rem;
+  height: 4rem;
+  color: #b981ff;
+}
+.motionStage canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.motionCenter [role="status"] {
+  max-height: 5rem;
+  overflow: auto;
+}
+.motionBottom .row input[type="number"] {
+  width: 6.5rem;
+  padding: 0.3rem;
+}
+.motionTracks {
+  position: relative;
+  display: grid;
+  gap: 2px;
+}
+.motionTracks > span {
+  position: absolute;
+  height: 100%;
+  width: 2px;
+  z-index: 1;
+  background: #fba677;
+  pointer-events: none;
+}
+.motionTracks > div {
+  display: flex;
+  position: relative;
+  height: 2.1rem;
+}
+.motionTracks button {
+  white-space: nowrap;
+  overflow: hidden;
+  border: 1px solid var(--stroke);
+  border-radius: 5px;
+  background: #134441;
+  color: white;
+  text-align: left;
+  text-indent: 0.55rem;
+  height: 100%;
+}
+.motionTracks > div:first-of-type button {
+  background: #483465;
+}
+.motionTracks > div:nth-of-type(2) button {
+  background: #243655;
+}
+@media (prefers-reduced-motion: reduce) {
+  .motion * {
+    transition: none !important;
+  }
+}

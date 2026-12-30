@@ -45,8 +45,49 @@ const segment = z.strictObject({
   pinyin: text,
   confidence: z.number().min(0).max(1),
 });
+const track = z.strictObject({
+  role: z.enum(["Original", "Voiceover", "Music", "SFX"]),
+  asset,
+  volume: z.int().min(0).max(200),
+  mute: z.boolean(),
+  solo: z.boolean(),
+  start: time,
+  end: time,
+  offset: time,
+  fade: time,
+});
+export type Track = z.infer<typeof track>;
+export function mixMotion(p: Plan) {
+  return p.tracks.map((t) => ({
+    kind: "audio" as const,
+    asset: t.asset,
+    volume: t.mute || (!t.solo && p.tracks.some((x) => x.solo)) ? 0 : t.volume,
+    start: t.start * 1000,
+    end: t.end * 1000,
+    offset: t.offset * 1000,
+    fade: t.fade * 1000,
+  }));
+}
+export function newTrack(
+  a: Asset,
+  role: Track["role"],
+  duration: number,
+): Track {
+  return {
+    role,
+    asset: a.id,
+    volume: 100,
+    mute: false,
+    solo: false,
+    start: 0,
+    end: Math.min(duration, Math.round(a.duration / 1000)),
+    offset: 0,
+    fade: 0,
+  };
+}
 const schema = z.strictObject({
   version: z.literal(1),
+  tracks: z.array(track).max(16).default([]),
   durationMs: time.positive(),
   audio: asset,
   language: z.string().max(40),
@@ -106,6 +147,17 @@ export function validate(data: unknown, assets: Asset[]) {
   const source = assets.find((a) => a.id === p.audio && a.audio);
   if (!source || Math.round(source.duration / 1000) !== p.durationMs)
     throw Error("Audio changed or unavailable");
+  for (const t of p.tracks) {
+    const a = assets.find((a) => a.id === t.asset && a.audio);
+    if (
+      !a ||
+      t.end > p.durationMs ||
+      t.end <= t.start ||
+      t.offset + t.end - t.start > Math.round(a.duration / 1000) ||
+      t.fade * 2 > t.end - t.start
+    )
+      throw Error("Check track duration and fades");
+  }
   const ids = new Set(p.transcript.map((t) => t.id));
   if (
     ids.size !== p.transcript.length ||
@@ -272,6 +324,7 @@ export function build(
   return repair({
     version: 1,
     audio: a.id,
+    tracks: [newTrack(a, "Original", durationMs)],
     durationMs,
     language,
     transcript,
