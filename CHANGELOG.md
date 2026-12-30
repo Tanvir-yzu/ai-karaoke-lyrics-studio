@@ -1,3 +1,7 @@
+## 0.8.5
+
+- Automated patch from main at 250752547099. See the release notes for commits since v0.8.4.
+
 ## 0.8.4
 
 - Automatically select a tested encoder for new projects. Existing projects retain their saved encoder.
