@@ -99,6 +99,7 @@ pub fn job(s: State<Studio>, action: String, data: V) -> R<V> {
                 "translate",
                 "audio",
                 "render",
+                "motion_render",
                 "export_audio",
                 "match",
             ]

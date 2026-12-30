@@ -122,6 +122,7 @@ export const defaults = {
 export type Style = typeof defaults;
 export const fresh = () => ({
   version: 1,
+  motion: undefined as import("./motion").Plan | undefined,
   id: uid(),
   name: "Untitled project",
   assets: [] as Asset[],

@@ -118,12 +118,21 @@ export async function render(
   p: Project,
   progress: (label: string, stats?: FrameStats) => void,
   stop: () => boolean,
+  motionFrame?: (canvas: HTMLCanvasElement, us: number) => void,
+  motionMix?: ReturnType<typeof mix>,
 ) {
   const sound = p.assets.find((a) => a.id === p.audio),
     visual = p.assets.find((a) => a.id === p.visual);
   if (!sound) throw Error("Select audio to export");
   if (p.encoder === "auto") {
-    const selected = autoEncoder(await invoke<string[]>("encoders"));
+    const selected = autoEncoder(
+      await invoke<string[]>(
+        "encoders",
+        motionFrame
+          ? { width: p.width, height: p.height, fps: p.fps }
+          : undefined,
+      ),
+    );
     if (!selected) throw Error("No working video encoder");
     p = {
       ...p,
@@ -187,7 +196,8 @@ export async function render(
       config: {
         asset: p.audio,
         duration: masterDuration(p),
-        clips: mix(p),
+        motion: !!motionFrame,
+        clips: motionMix ?? mix(p),
         master: masterFor(p),
         width: p.width,
         height: p.height,
@@ -238,6 +248,7 @@ export async function render(
   }
   async function draw(i: number) {
     const t = frameTime(i, p.fps);
+    if (motionFrame) return motionFrame(canvas, t);
     const main = video ? sourceFrame(video, t / S) : image;
     const seeks = videos.map(async ({ layer, source }) => {
       if (t >= layer.start && t < layer.end)

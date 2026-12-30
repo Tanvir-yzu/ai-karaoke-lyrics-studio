@@ -6,6 +6,8 @@ mod jobs;
 mod master;
 mod media;
 mod mix;
+mod motion;
+mod narration;
 mod network;
 mod publish_queue;
 mod publisher;
@@ -146,9 +148,11 @@ fn project(s: State<Studio>, action: String, data: V) -> R<V> {
     let mut db = s.db.lock().map_err(err)?;
     let key = data["id"].as_str().unwrap_or("");
     match action.as_str() {
+        #[cfg(debug_assertions)]
+        "motion_report" if smoke().is_some()=>{eprintln!("Motion test {data}");Ok(V::Null)}
         "mix_preview"|"mix_cleanup"=>recovery::mixes(&s,&db,data,action=="mix_cleanup"),
         "studio_status" => {
-            let renders = db.query_row("SELECT count(*) FROM jobs WHERE kind='render' AND state IN ('queued','running','cancelling')", [], |r| r.get::<_,u64>(0)).map_err(err)?;
+            let renders = db.query_row("SELECT count(*) FROM jobs WHERE kind IN ('render','motion_render') AND state IN ('queued','running','cancelling')", [], |r| r.get::<_,u64>(0)).map_err(err)?;
             Ok(json!({"free":updates::available(&s.root).ok(),"renders":renders}))
         }
         "cache_info" => db.query_row("SELECT count(*),COALESCE(sum(length(CAST(value AS BLOB))),0) FROM cache WHERE key!='policy-v1'",[],|r| Ok(json!({"count":r.get::<_,u64>(0)?,"bytes":r.get::<_,u64>(1)?}))).map_err(err),
@@ -533,7 +537,9 @@ fn main() {
         .on_page_load(|w, p| {
             #[cfg(debug_assertions)]
             if smoke().is_some() && p.event() == tauri::webview::PageLoadEvent::Finished {
-                let test = if std::env::var("STUDIO_SONG").as_deref() == Ok("1") {
+                let test = if std::env::var("STUDIO_MOTION").as_deref() == Ok("1") {
+                    "motion-native"
+                } else if std::env::var("STUDIO_SONG").as_deref() == Ok("1") {
                     "song-native"
                 } else {
                     "native"
@@ -571,6 +577,10 @@ fn main() {
             project,
             worker,
             cancel,
+            motion::motion_voice,
+            narration::realtime_voice,
+            motion::motion_runtime,
+            motion::hyperframes,
             media::import_media,
             media::import_audio,
             media::export_audio,

@@ -1,5 +1,7 @@
 # KaraFlow AI
 
+Open **AI Motion Studio** from the navigation rail to turn narration, scripts or authorized images into an editable motion storyboard. This development feature has a [setup and user guide](docs/MOTION_STUDIO.md), [synthetic speech demo](verification/motion/demo.mp4) and [Windows test report](verification/motion/REPORT.md).
+
 <img src="public/karaflow.png" width="420" alt="KaraFlow">
 
 [Windows release dashboard](https://tanvir-yzu.github.io/ai-karaoke-lyrics-studio/) | [Download the latest stable release](https://github.com/Tanvir-yzu/ai-karaoke-lyrics-studio/releases/latest)

@@ -105,20 +105,23 @@ async fn prepare_media(s: State<'_, Studio>, drop_files: bool) -> R<Vec<V>> {
         "mp3", "wav", "flac", "aac", "m4a", "ogg", "mp4", "mov", "mkv", "webm", "avi", "png",
         "jpg", "jpeg", "webp",
     ];
-    let paths = if let Some(d) = smoke() {
-        vec![d.join("中文.wav"), d.join("night.mp4")]
-    } else if drop_files {
-        std::mem::take(&mut *s.dropped.lock().map_err(err)?)
-    } else {
-        rfd::AsyncFileDialog::new()
-            .add_filter("Media", EXTENSIONS)
-            .pick_files()
-            .await
-            .unwrap_or_default()
-            .into_iter()
-            .map(|p| p.path().to_owned())
-            .collect()
-    };
+    let paths =
+        if let Some(d) = smoke().filter(|_| std::env::var("STUDIO_MOTION").as_deref() == Ok("1")) {
+            vec![d.join("motion.wav")]
+        } else if let Some(d) = smoke() {
+            vec![d.join("中文.wav"), d.join("night.mp4")]
+        } else if drop_files {
+            std::mem::take(&mut *s.dropped.lock().map_err(err)?)
+        } else {
+            rfd::AsyncFileDialog::new()
+                .add_filter("Media", EXTENSIONS)
+                .pick_files()
+                .await
+                .unwrap_or_default()
+                .into_iter()
+                .map(|p| p.path().to_owned())
+                .collect()
+        };
     prepare(&s, paths, EXTENSIONS).await
 }
 pub(super) async fn prepare(s: &Studio, paths: Vec<PathBuf>, extensions: &[&str]) -> R<Vec<V>> {
@@ -246,7 +249,25 @@ pub(super) async fn prepare(s: &Studio, paths: Vec<PathBuf>, extensions: &[&str]
 }
 const CODECS: [&str; 5] = ["libx264", "h264_nvenc", "h264_qsv", "h264_amf", "libx265"];
 #[tauri::command]
-pub async fn encoders(s: State<'_, Studio>) -> R<Vec<String>> {
+pub async fn encoders(
+    s: State<'_, Studio>,
+    width: Option<u32>,
+    height: Option<u32>,
+    fps: Option<u32>,
+) -> R<Vec<String>> {
+    let (w, h, fps) = (
+        width.unwrap_or(720),
+        height.unwrap_or(1280),
+        fps.unwrap_or(30),
+    );
+    if ![w, h]
+        .iter()
+        .all(|d| (128..=3840).contains(d) && d % 2 == 0)
+        || ![24, 25, 30, 60].contains(&fps)
+    {
+        return Err("Invalid encoder probe".into());
+    }
+    let input = format!("color=size={w}x{h}:rate={fps}");
     let _operation = crate::updates::operation()?;
     let mut found = vec![];
     for name in CODECS {
@@ -254,7 +275,7 @@ pub async fn encoders(s: State<'_, Studio>) -> R<Vec<String>> {
             "-f",
             "lavfi",
             "-i",
-            "color=size=720x1280:rate=30",
+            &input,
             "-frames:v",
             "3",
             "-c:v",
@@ -324,6 +345,8 @@ fn peak_is_measured() {
 }
 #[derive(serde::Deserialize)]
 pub struct Export {
+    #[serde(default)]
+    motion: bool,
     #[serde(default)]
     duration: u64,
     #[serde(default)]
@@ -397,7 +420,8 @@ pub async fn begin(s: State<'_, Studio>, mut config: Export) -> R<bool> {
         return Err("Export busy".into());
     }
     let token = id();
-    let path = dir.join(format!("Karaoke-{token}.mp4"));
+    let prefix = if c.motion { "Motion" } else { "Karaoke" };
+    let path = dir.join(format!("{prefix}-{token}.mp4"));
     let temp = dir.join(format!(".{token}.partial.mp4"));
     let mut encoder = ff(&s);
     if codec == "copy" {
@@ -434,16 +458,16 @@ pub async fn begin(s: State<'_, Studio>, mut config: Export) -> R<bool> {
     if let Some(name) = preset {
         encoder.args(["-preset", name]);
     }
+    if c.motion {
+        // The final frame may extend less than one tick past the source.
+        // -shortest can drop that frame even when the input pipe was complete.
+        if c.duration == 0 {
+            return Err("Missing motion duration".into());
+        }
+    }
     let child = encoder
-        .args([
-            "-c:a",
-            "aac",
-            "-b:a",
-            "192k",
-            "-movflags",
-            "+faststart",
-            "-shortest",
-        ])
+        .args(["-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"])
+        .args((!c.motion).then_some("-shortest"))
         .arg(&temp)
         .stdin(Stdio::piped())
         .stderr(Stdio::piped())
@@ -518,6 +542,11 @@ pub async fn finish(s: State<'_, Studio>, abort: bool) -> R<V> {
                 x["width"] == c.width
                     && x["height"] == c.height
                     && x["r_frame_rate"] == format!("{}/1", c.fps)
+                    && (!c.motion
+                        || (x["nb_frames"].as_str().and_then(|n| n.parse::<u32>().ok())
+                            == Some(r.count)
+                            && u64::from(r.count)
+                                == (c.duration * u64::from(c.fps)).div_ceil(1_000_000)))
             })
             || (len - r.count as f64 / c.fps as f64).abs() > 0.12
         {

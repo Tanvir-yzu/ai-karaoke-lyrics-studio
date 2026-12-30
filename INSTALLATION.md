@@ -8,3 +8,6 @@ Python and Playwright are bundled. No separate Chromium installation is needed f
 
 A clean Windows VM installation and upgrade remain unverified. This candidate has no trusted Windows Authenticode signature.
 
+## AI Motion Studio
+
+Native motion export uses the existing application dependencies. For the optional renderer follow the [HyperFrames runtime instructions](docs/MOTION_STUDIO.md#optional-hyperframes-runtime).

@@ -16,3 +16,7 @@ The lockfiles enumerate npm, Cargo and Python dependencies. Model weights are se
 ## KaraFlow 0.4.0 development build
 
 The pinned yt-dlp 2026.12.12 PyPI wheel carries the Unlicense in its dist-info/licenses/LICENSE file. See the [upstream licensing statement](https://github.com/yt-dlp/yt-dlp#licensing). The package uses the wheel directly. FFmpeg remains the existing GPLv3 build. Retain the license and review [FFmpeg redistribution guidance](https://ffmpeg.org/legal.html), corresponding source and other third-party obligations before distributing this development installer.
+
+## AI Motion Studio
+
+[HyperFrames](https://github.com/heygen-com/hyperframes) 0.10.82 by HeyGen is separately installed under [Apache-2.0](scripts/hyperframes/LICENSE). This repository includes its license, a pinned npm lockfile and an original adapter. No CLI binaries, browser, model weights, remote templates, music or third-party footage are bundled in the feature. The optional lockfile declares MIT, ISC, Apache-2.0, BSD-3-Clause, 0BSD, CC0-1.0 and LGPL-3.0-or-later terms, including combined licenses for image processing libraries. Keep installed package license files and review all applicable notices before redistribution. Node, Chrome, Windows voices and FFmpeg remain subject to their respective terms. Realtime uses tokio-tungstenite and tungstenite (MIT) plus futures-util (MIT or Apache-2.0). The verification demo uses original procedural visuals and synthetic Windows speech.
