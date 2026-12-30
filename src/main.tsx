@@ -123,8 +123,11 @@ function separationNote(event: SeparationEvent) {
 function Studio() {
   const [settingsPage, setSettingsPage] = useState<SettingsPage>("Workspace");
   const [exportStatus, setExportStatus] = useState<ExportStatus>();
+  const [cancelling, setCancelling] = useState(false);
   function cancelJob() {
+    if (cancel.current) return;
     cancel.current = true;
+    setCancelling(true);
     stopJob().catch(fail);
   }
   const [separation, setSeparation] = useState<SeparationEvent>();
@@ -227,6 +230,7 @@ function Studio() {
       .catch(fail)
       .finally(() => {
         pipeline();
+        setCancelling(false);
         setExportStatus(undefined);
         Busy("");
       });
@@ -1766,7 +1770,11 @@ function Studio() {
       {busy && (
         <div className="veil">
           {exportStatus ? (
-            <ExportProgress status={exportStatus} cancel={cancelJob} />
+            <ExportProgress
+              status={exportStatus}
+              cancel={cancelJob}
+              cancelling={cancelling}
+            />
           ) : (
             <div className="panel row busy">
               <LoaderCircle className="animate-spin" />
@@ -1817,7 +1825,9 @@ function Studio() {
                 !busy.startsWith("Preparing") &&
                 !busy.startsWith("Checking") &&
                 !busy.startsWith("Opening") && (
-                  <B onClick={cancelJob}>Cancel</B>
+                  <B onClick={cancelJob} disabled={cancelling}>
+                    {cancelling ? "Cancelling…" : "Cancel"}
+                  </B>
                 )}
             </div>
           )}

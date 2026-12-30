@@ -46,11 +46,14 @@ export function pipeline() {
   abort = false;
 }
 export async function stopJob() {
+  if (abort) return;
   abort = true;
+  const id = current;
+  let shouldStop = true;
   try {
-    if (current) await job("cancelling", { id: current });
+    if (id) shouldStop = await job<boolean>("cancelling", { id });
   } finally {
-    await invoke("cancel");
+    if (shouldStop && current === id) await invoke("cancel");
   }
 }
 export function progress(note: string) {
@@ -83,6 +86,7 @@ export async function stage<T>(
     current = id;
     if (abort) throw Error("Cancelled");
     if (kind === "translate" || kind === "audio") await next("waiting");
+    if (abort) throw Error("Cancelled");
     const result = await run();
     await next(abort ? "cancelled" : "completed");
     if (chain) last = id;

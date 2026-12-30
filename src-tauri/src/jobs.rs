@@ -7,6 +7,16 @@ fn transition(db: &Connection, key: &str, to: &str, note: &str) -> R<bool> {
     let old: String = db
         .query_row("SELECT state FROM jobs WHERE id=?", [key], |r| r.get(0))
         .map_err(err)?;
+    // A second click or a late progress event must not change a stopping
+    // or finished job. False tells the caller no new stop is needed.
+    if matches!(to, "cancelling" | "progress")
+        && matches!(
+            old.as_str(),
+            "cancelling" | "cancelled" | "completed" | "failed" | "interrupted"
+        )
+    {
+        return Ok(false);
+    }
     if old == "cancelled" {
         return Err("Cancelled".into());
     }
@@ -159,6 +169,25 @@ pub fn job(s: State<Studio>, action: String, data: V) -> R<V> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn repeated_cancel_preserves_progress_and_queue_order() {
+        let db = Connection::open_in_memory().unwrap();
+        migrate(&db).unwrap();
+        db.execute_batch("INSERT INTO jobs(id,project,kind,state) VALUES('a','p','render','running'),('b','p','align','queued')").unwrap();
+        assert!(transition(&db, "a", "progress", "Frame 42").unwrap());
+        assert!(transition(&db, "a", "cancelling", "").unwrap());
+        assert!(!transition(&db, "a", "cancelling", "").unwrap());
+        assert!(!transition(&db, "a", "progress", "Frame 43").unwrap());
+        assert!(!transition(&db, "b", "running", "").unwrap());
+        assert!(transition(&db, "a", "cancelled", "").unwrap());
+        assert!(transition(&db, "b", "running", "").unwrap());
+        assert!(!transition(&db, "a", "cancelling", "").unwrap());
+        let progress: String = db
+            .query_row("SELECT progress FROM jobs WHERE id='a'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(progress, "Frame 42");
+        assert!(transition(&db, "a", "running", "").is_err());
+    }
     #[test]
     fn failed_parent_does_not_stall_queue() {
         let db = Connection::open_in_memory().unwrap();

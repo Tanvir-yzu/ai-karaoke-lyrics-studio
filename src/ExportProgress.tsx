@@ -21,9 +21,11 @@ function duration(value: number) {
 export function ExportProgress({
   status: s,
   cancel,
+  cancelling,
 }: {
   status: ExportStatus;
   cancel: () => void;
+  cancelling: boolean;
 }) {
   const fraction = s.completed / s.total;
   const rate = s.seconds > 0 ? s.completed / s.seconds : 0;
@@ -120,7 +122,11 @@ export function ExportProgress({
             ? "Checking audio and video…"
             : "Output " + s.output + " of " + s.outputs}
         </span>
-        {!s.checking && <Button onClick={cancel}>Cancel export</Button>}
+        {!s.checking && (
+          <Button onClick={cancel} disabled={cancelling}>
+            {cancelling ? "Cancelling…" : "Cancel export"}
+          </Button>
+        )}
       </footer>
     </section>
   );
