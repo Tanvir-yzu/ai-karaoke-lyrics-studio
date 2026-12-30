@@ -283,6 +283,11 @@ export function useUpdates(
     panel: (
       <section className="stack updateCard">
         <h3>Application Updates</h3>
+        <small>
+          Updates keep your projects, settings, media and downloaded models.
+          KaraFlow saves the current project before installation and reopens it
+          after the update.
+        </small>
         <span>
           Current {version} · Latest{" "}
           {offer?.version || (status === "Up to Date" ? version : "Unknown")}

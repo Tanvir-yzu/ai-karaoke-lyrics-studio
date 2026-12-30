@@ -99,6 +99,14 @@ def test_sync_round_trip(tmp_path, monkeypatch):
     tools["versions"](sync=v)
     Path("CHANGELOG.md").write_text("## " + v + "\n", encoding="utf8")
     assert tools["versions"](tag="refs/tags/v" + v) == v
+    config = Path("src-tauri/tauri.conf.json")
+    original = config.read_text(encoding="utf8")
+    config.write_text(
+        original.replace("studio.karaoke.lyrics", "studio.other"), encoding="utf8"
+    )
+    with pytest.raises(ValueError, match="user data migration"):
+        tools["versions"](sync="1.2.4")
+    config.write_text(original, encoding="utf8")
     Path("src-tauri/Cargo.toml").write_text(
         'name="karaflow"\nversion="1.2.3"', encoding="utf8"
     )

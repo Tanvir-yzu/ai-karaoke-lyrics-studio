@@ -70,6 +70,34 @@ export async function saveBeforeUpgrade<T>(
     throw Error("Project changed during save. Retry installation.");
   await install();
 }
+const resumeKey = "karaflow.update.resume";
+export async function installWithResume(
+  storage: Storage,
+  id: string,
+  install: () => Promise<void>,
+) {
+  storage.setItem(resumeKey, JSON.stringify({ id, from: version }));
+  try {
+    await install();
+  } catch (error) {
+    storage.removeItem(resumeKey);
+    throw error;
+  }
+}
+
+export function takeResumeProject(
+  storage: Storage,
+  current = version,
+): string | null {
+  const value = storage.getItem(resumeKey);
+  if (!value) return null;
+  storage.removeItem(resumeKey);
+  const { from, id } = JSON.parse(value);
+  return typeof id === "string" && typeof from === "string" && from !== current
+    ? id
+    : null;
+}
+
 export function exclusive() {
   let pending = false;
   return async (run: () => Promise<void>) => {

@@ -5,7 +5,11 @@ import { Rail, Palette, Splitter, StatusBar, useLayout } from "./Shell";
 import { ModelPage } from "./ModelPage";
 import { Doctor } from "./Doctor";
 import { useUpdates } from "./Updates";
-import { saveBeforeUpgrade } from "./updatePolicy";
+import {
+  installWithResume,
+  saveBeforeUpgrade,
+  takeResumeProject,
+} from "./updatePolicy";
 import { version as appVersion } from "../package.json";
 import { SoftwareSecurity } from "./SoftwareSecurity";
 import { AudioEditor } from "./AudioEditor";
@@ -120,7 +124,7 @@ function separationNote(event: SeparationEvent) {
     : separationLabels[event.separation];
 }
 
-function Studio() {
+function Studio({ initialMessage = "", restored = false } = {}) {
   const [settingsPage, setSettingsPage] = useState<SettingsPage>("Workspace");
   const [exportStatus, setExportStatus] = useState<ExportStatus>();
   const [cancelling, setCancelling] = useState(false);
@@ -136,8 +140,8 @@ function Studio() {
   const [tab, Tab] = useState("Translation"),
     [modal, Open] = useState(""),
     [busy, Busy] = useState(""),
-    [msg, Msg] = useState(""),
-    [saved, Saved] = useState("New project"),
+    [msg, Msg] = useState(initialMessage),
+    [saved, Saved] = useState(restored ? "Saved" : "New project"),
     [time, Time] = useState(0),
     [playing, Playing] = useState(false),
     [id, Id] = useState(""),
@@ -932,7 +936,12 @@ function Studio() {
       if (busy || !ready.current) throw Error("Waiting for Active Jobs");
       Busy("Preparing update…");
       try {
-        await saveBeforeUpgrade(() => useStudio.getState().p, persist, install);
+        await saveBeforeUpgrade(
+          () => useStudio.getState().p,
+          persist,
+          () =>
+            installWithResume(localStorage, useStudio.getState().p.id, install),
+        );
       } finally {
         Busy("");
       }
@@ -1847,4 +1856,30 @@ function Studio() {
 function CaptionsIcon() {
   return <AudioLines />;
 }
-createRoot(document.getElementById("root")!).render(<Studio />);
+async function startStudio() {
+  const root = createRoot(document.getElementById("root")!);
+  try {
+    const id = takeResumeProject(localStorage);
+    if (id) {
+      const saved = await project<Project>("open", { id });
+      if (
+        saved.id !== id ||
+        saved.version !== 1 ||
+        !Array.isArray(saved.assets) ||
+        !Array.isArray(saved.lines)
+      ) {
+        throw Error("Invalid saved project");
+      }
+      useStudio.getState().load(saved);
+      root.render(<Studio restored />);
+      return;
+    }
+  } catch {
+    root.render(
+      <Studio initialMessage="Could not reopen your project after the update. Check My Projects." />,
+    );
+    return;
+  }
+  root.render(<Studio />);
+}
+void startStudio();

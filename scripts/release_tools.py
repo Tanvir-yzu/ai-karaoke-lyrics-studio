@@ -46,6 +46,11 @@ def versions(sync=None, tag=None):
     updates = {}
     for path in ("package.json", "package-lock.json", "src-tauri/tauri.conf.json"):
         data = json.loads(read(path))
+        if path == "src-tauri/tauri.conf.json":
+            require(
+                data.get("identifier") == "studio.karaoke.lyrics",
+                "Changing the application identifier requires a user data migration",
+            )
         for obj in [data] + (
             [data["packages"][""]] if path == "package-lock.json" else []
         ):

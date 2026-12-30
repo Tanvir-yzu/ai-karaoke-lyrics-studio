@@ -34,7 +34,7 @@ env["CI"] = "true"
 env["CARGO_TARGET_DIR"] = str(root / ".local/upgrade-target")
 env["CARGO_BUILD_JOBS"] = "4"
 env["KF_BUILD_MODE"] = "Upgrade test"
-before, after = "0.7.1", "0.8.0"
+before, after = "0.8.6", "0.8.7"
 
 
 def run(args, **kwargs):
@@ -164,8 +164,12 @@ pub fn lab(app:AppHandle) {
     tauri::async_runtime::spawn(async move {
         let s=app.state::<Studio>();
         let result=async {
-            if VERSION=="0.7.1" {
+            if VERSION=="0.8.6" {
                 db(&s)?.execute("INSERT INTO projects VALUES('qa','Upgrade fixture','{}',1)",[]).map_err(err)?;
+                db(&s)?.execute_batch("INSERT INTO revisions VALUES ('qa','{}');
+                    INSERT INTO publish_accounts(id,platform,label,mode,browser)
+                    VALUES('qa','YouTube','Fixture','Browser Automation','Brave');
+                    INSERT INTO history(kind,detail) VALUES('export','{}');").map_err(err)?;
                 let update=app.updater_builder().configure_client(|c|c.https_only(true).no_proxy().tls_certs_merge([lab_http::Certificate::from_pem(include_bytes!("../lab.crt")).unwrap()])).build().map_err(err)?.check().await.map_err(err)?.ok_or("Missing update")?;
                 let raw=update.raw_json;
                 if run(&s,&app,"download",&raw).await.is_ok() || s.root.join("updates/candidate.exe").exists() {
@@ -226,7 +230,16 @@ pub fn lab(app:AppHandle) {
     }
     threading.Thread(target=server.serve_forever, daemon=True).start()
     profile.mkdir(parents=True, exist_ok=True)
-    (profile / "preserve.txt").write_text("keep")
+    fixtures = [
+        "media/qa.mp4",
+        "models/qa/weights.bin",
+        "publisher/profiles/Brave/qa/Default/Preferences",
+        "EBWebView/Default/Local Storage/qa.txt",
+    ]
+    for relative in fixtures:
+        path = profile / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(relative.encode())
     run([first], timeout=120)
     if (profile / "error").exists():
         raise RuntimeError((profile / "error").read_text())
@@ -235,8 +248,17 @@ pub fn lab(app:AppHandle) {
     assert Fixture.attempts == 2
     wait_for(profile / "restarted")
     assert (profile / "restarted").read_text() == after
-    assert (profile / "preserve.txt").read_text() == "keep"
+    for relative in fixtures:
+        assert (profile / relative).read_bytes() == relative.encode()
     db = sqlite3.connect(profile / "studio.sqlite")
+    assert db.execute("PRAGMA quick_check").fetchone() == ("ok",)
+    assert db.execute("SELECT data FROM revisions WHERE id='qa'").fetchone() == ("{}",)
+    assert db.execute(
+        "SELECT browser FROM publish_accounts WHERE id='qa'"
+    ).fetchone() == ("Brave",)
+    assert db.execute("SELECT detail FROM history WHERE kind='export'").fetchone() == (
+        "{}",
+    )
     assert db.execute("SELECT name FROM projects WHERE id='qa'").fetchone() == (
         "Upgrade fixture",
     )

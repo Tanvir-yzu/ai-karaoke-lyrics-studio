@@ -5,8 +5,30 @@ import {
   repo,
   exclusive,
   saveBeforeUpgrade,
+  installWithResume,
+  takeResumeProject,
   progress,
 } from "../src/updatePolicy";
+it("resumes only once after an upgrade and clears cancelled or unchanged installs", async () => {
+  const data = new Map<string, string>();
+  const storage = {
+    getItem: (k: string) => data.get(k) ?? null,
+    setItem: (k: string, v: string) => data.set(k, v),
+    removeItem: (k: string) => data.delete(k),
+  } as unknown as Storage;
+  const install = async () => {};
+  await installWithResume(storage, "first", install);
+  expect(takeResumeProject(storage, "next")).toBe("first");
+  expect(takeResumeProject(storage, "next")).toBeNull();
+  await installWithResume(storage, "second", install);
+  expect(takeResumeProject(storage)).toBeNull();
+  await expect(
+    installWithResume(storage, "third", async () => {
+      throw Error("cancelled");
+    }),
+  ).rejects.toThrow("cancelled");
+  expect(takeResumeProject(storage, "next")).toBeNull();
+});
 function manifest(version = "1.0.0") {
   return {
     version,
