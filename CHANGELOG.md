@@ -1,3 +1,9 @@
+## 0.8.4
+
+- Automatically select a tested encoder for new projects. Existing projects retain their saved encoder.
+- Add NVIDIA P1, P2, P4 and P6 presets and an optional Direct GPU H.264 mode that skips JPEG conversion on supported systems.
+- Decode compatible main video clips sequentially and reuse unchanged lyrics and background patterns during export.
+
 ## 0.8.3
 
 - Organize Settings into workspace, download and update sections with theme previews and a publishing shortcut.

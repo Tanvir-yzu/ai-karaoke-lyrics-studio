@@ -37,6 +37,7 @@ function fixture() {
     }),
   });
   vi.mocked(invoke).mockImplementation(async (cmd, body) => {
+    if (cmd === "encoders") return ["libx264", "h264_nvenc"];
     if (cmd === "begin") return true;
     if (cmd === "finish") return { path: "test.mp4" };
     if (cmd === "frame") {
@@ -59,6 +60,9 @@ test("export sends concurrent snapshots in order and drains before validation", 
   const { p, writes, stop } = fixture();
   const progress = vi.fn();
   expect(await render(p, progress, stop)).toBe("test.mp4");
+  expect(invoke).toHaveBeenCalledWith("begin", {
+    config: expect.objectContaining({ encoder: "h264_nvenc_p2" }),
+  });
   expect(writes).toEqual([1, 2, 3, 4, 5, 6]);
   expect(progress).toHaveBeenLastCalledWith(
     expect.any(String),

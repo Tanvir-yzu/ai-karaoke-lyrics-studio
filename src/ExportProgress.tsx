@@ -36,6 +36,11 @@ export function ExportProgress({
         libx264: "H.264 · CPU",
         libx265: "HEVC · CPU",
         h264_nvenc: "H.264 · NVIDIA",
+        direct_h264: "H.264 · Direct GPU",
+        h264_nvenc_p1: "NVIDIA · P1",
+        h264_nvenc_p2: "NVIDIA · P2",
+        h264_nvenc_p4: "NVIDIA · P4",
+        h264_nvenc_p6: "NVIDIA · P6",
         h264_qsv: "H.264 · Intel",
         h264_amf: "H.264 · AMD",
       } as Record<string, string>

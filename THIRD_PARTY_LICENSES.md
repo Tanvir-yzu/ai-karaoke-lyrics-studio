@@ -1,3 +1,7 @@
+## MP4 video export
+
+MP4Box.js 2.6.0 reads local H.264 sample indexes. The build includes [its license](public/mp4box-LICENSE.txt).
+
 ## 0.6 publisher additions
 
 The embedded Python environment includes Playwright 1.66.1 and greenlet 3.5.6 with their packaged notices. The Playwright distribution includes its Node driver and third-party notices. See ai-engine/requirements-browser.lock for wheel hashes. The optional Chrome for Testing browser is separately downloaded only after approval.

@@ -343,13 +343,25 @@ pub struct Render {
     count: u32,
     config: Export,
 }
+fn video_codec(name: &str) -> R<(&str, Option<&str>)> {
+    match name {
+        "direct_h264" => Ok(("copy", None)),
+        "libx264" | "libx265" => Ok((name, Some("veryfast"))),
+        n if CODECS.contains(&n) => Ok((name, None)),
+        _ => match name.strip_prefix("h264_nvenc_") {
+            Some(preset @ ("p1" | "p2" | "p4" | "p6")) => Ok(("h264_nvenc", Some(preset))),
+            _ => Err("Invalid encoder".into()),
+        },
+    }
+}
+
 #[tauri::command]
 pub async fn begin(s: State<'_, Studio>, mut config: Export) -> R<bool> {
     let _operation = crate::updates::operation()?;
     let clips = std::mem::take(&mut config.clips);
     let c = &config;
+    let (codec, preset) = video_codec(&c.encoder)?;
     if c.duration > 14_400_000_000
-        || !CODECS.contains(&c.encoder.as_str())
         || ![24, 25, 30, 60].contains(&c.fps)
         || !(1..=100).contains(&c.bitrate)
         || [c.width, c.height]
@@ -388,14 +400,20 @@ pub async fn begin(s: State<'_, Studio>, mut config: Export) -> R<bool> {
     let path = dir.join(format!("Karaoke-{token}.mp4"));
     let temp = dir.join(format!(".{token}.partial.mp4"));
     let mut encoder = ff(&s);
-    encoder
-        .args([
+    if codec == "copy" {
+        encoder.args(["-f", "h264", "-r", &c.fps.to_string()]);
+    } else {
+        encoder.args([
             "-f",
             "image2pipe",
             "-framerate",
             &c.fps.to_string(),
             "-vcodec",
             "mjpeg",
+        ]);
+    }
+    encoder
+        .args([
             "-i",
             "pipe:0",
             "-protocol_whitelist",
@@ -405,16 +423,19 @@ pub async fn begin(s: State<'_, Studio>, mut config: Export) -> R<bool> {
             "-i",
         ])
         .arg(audio)
-        .args([
-            "-map", "0:v", "-map", "1:a", "-pix_fmt", "yuv420p", "-c:v", &c.encoder,
-        ]);
-    if matches!(c.encoder.as_str(), "libx264" | "libx265") {
-        encoder.args(["-preset", "veryfast"]);
+        .args(["-map", "0:v", "-map", "1:a", "-c:v", codec]);
+    if codec == "copy" {
+        // Annex B carries no container timestamps. WebCodecs emits one
+        // ordered access unit per frame. Give each exactly one input tick.
+        encoder.args(["-bsf:v", "setts=pts=N:dts=N:duration=1"]);
+    } else {
+        encoder.args(["-pix_fmt", "yuv420p", "-b:v", &format!("{}M", c.bitrate)]);
+    }
+    if let Some(name) = preset {
+        encoder.args(["-preset", name]);
     }
     let child = encoder
         .args([
-            "-b:v",
-            &format!("{}M", c.bitrate),
             "-c:a",
             "aac",
             "-b:a",
@@ -443,11 +464,19 @@ pub async fn frame(s: State<'_, Studio>, request: Request<'_>) -> R<()> {
     let InvokeBody::Raw(bytes) = request.body() else {
         return Err("Expected binary frame".into());
     };
-    if bytes.len() > 32_000_000 || !bytes.starts_with(&[255, 216]) {
+    if bytes.len() > 32_000_000 {
         return Err("Invalid frame".into());
     }
     let mut slot = s.render.lock().await;
     let r = slot.as_mut().ok_or("No export")?;
+    let valid = if r.config.encoder == "direct_h264" {
+        bytes.starts_with(&[0, 0, 0, 1]) || bytes.starts_with(&[0, 0, 1])
+    } else {
+        bytes.starts_with(&[255, 216])
+    };
+    if !valid {
+        return Err("Invalid frame format".into());
+    }
     r.child
         .stdin
         .as_mut()
@@ -641,4 +670,20 @@ mod audio_tests {
             );
         }
     }
+}
+
+#[test]
+fn encoder_modes_are_bounded() {
+    for preset in ["p1", "p2", "p4", "p6"] {
+        assert_eq!(
+            video_codec(&format!("h264_nvenc_{preset}")).unwrap(),
+            ("h264_nvenc", Some(preset))
+        );
+    }
+    assert!(video_codec("h264_nvenc_unknown").is_err());
+    assert_eq!(video_codec("direct_h264").unwrap(), ("copy", None));
+    assert_eq!(
+        video_codec("libx264").unwrap(),
+        ("libx264", Some("veryfast"))
+    );
 }

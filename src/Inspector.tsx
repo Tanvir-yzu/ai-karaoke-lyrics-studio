@@ -898,7 +898,10 @@ export function Inspector({
             </B>
             <label>
               Encoder
-              {choose("encoder", Array.from(new Set([...encoders, p.encoder])))}
+              {choose(
+                "encoder",
+                Array.from(new Set(["auto", ...encoders, p.encoder])),
+              )}
             </label>
             <small>AAC · 192 kbps · Original audio</small>
             <B variant="default" onClick={exportVideo}>

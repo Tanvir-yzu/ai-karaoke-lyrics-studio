@@ -1,3 +1,4 @@
+import { encodeDirect, canEncodeDirect, autoEncoder } from "./encoding";
 import { masterFor } from "./effects";
 import { mix, type MediaMap } from "./Layers";
 import { stage } from "./jobs";
@@ -44,7 +45,7 @@ export async function ensureModel(
   model: string,
   busy?: (note: string) => void,
 ) {
-  busy?.("Checking local modelâ€¦");
+  busy?.("Checking local model…");
   const { models } = await worker<Status>("status");
   if (models[model]) return true;
   const installed = Object.keys(models).filter((name) => models[name]);
@@ -60,7 +61,7 @@ export async function ensureModel(
     )
   )
     return false;
-  busy?.("Downloading Faster-Whisper " + model + "â€¦");
+  busy?.("Downloading Faster-Whisper " + model + "…");
   const result = await worker<Status>("download", { model });
   if (!result.models[model])
     throw Error(
@@ -121,6 +122,20 @@ export async function render(
   const sound = p.assets.find((a) => a.id === p.audio),
     visual = p.assets.find((a) => a.id === p.visual);
   if (!sound) throw Error("Select audio to export");
+  if (p.encoder === "auto") {
+    const selected = autoEncoder(await invoke<string[]>("encoders"));
+    if (!selected) throw Error("No working video encoder");
+    p = {
+      ...p,
+      encoder: selected === "h264_nvenc" ? "h264_nvenc_p2" : selected,
+    };
+  }
+  const cache = {};
+  const direct = p.encoder === "direct_h264";
+  if (direct && !(await canEncodeDirect(p)))
+    throw Error(
+      "Direct GPU unavailable. Choose Auto in Export Quality Center.",
+    );
   const canvas = document.createElement("canvas");
   canvas.width = p.width;
   canvas.height = p.height;
@@ -164,7 +179,7 @@ export async function render(
       sources.set(l.id, vid);
     }
   }
-  progress("Loading caption fontsâ€¦");
+  progress("Loading caption fonts…");
   await loadFonts(p);
   const count = Math.ceil((masterDuration(p) * p.fps) / S);
   if (
@@ -200,46 +215,87 @@ export async function render(
   let previous = Promise.resolve();
   let failure: Error | undefined;
   const depth = p.width * p.height > 3840 * 1080 ? 2 : 3;
+  type Reader = Awaited<
+    ReturnType<typeof import("./sequentialVideo").sequentialVideo>
+  >;
+  const primary = video ?? videos.find((v) => v.layer.kind === "main")?.source;
+  const frames = new Map<
+    string,
+    HTMLVideoElement | HTMLImageElement | VideoFrame
+  >(sources);
+  let reader: Reader | undefined;
+  async function sourceFrame(source: HTMLVideoElement, seconds: number) {
+    if (reader && source === primary) {
+      try {
+        return await reader.at(seconds);
+      } catch {
+        reader.close();
+        reader = undefined;
+      }
+    }
+    await seekFrame(source, seconds);
+    return source;
+  }
+  async function draw(i: number) {
+    const t = frameTime(i, p.fps);
+    const main = video ? sourceFrame(video, t / S) : image;
+    const seeks = videos.map(async ({ layer, source }) => {
+      if (t >= layer.start && t < layer.end)
+        frames.set(
+          layer.id,
+          await sourceFrame(source, (t - layer.start + layer.offset) / S),
+        );
+    });
+    const [visualFrame] = await Promise.all([main, ...seeks]);
+    paint(canvas, p, t, visualFrame, false, frames, cache);
+  }
+  async function write(bytes: ArrayBuffer, i: number) {
+    await invoke("frame", bytes);
+    const now = performance.now();
+    if (now - lastUpdate >= 350 || i === count - 1) {
+      lastUpdate = now;
+      progress("Encoding " + (i + 1) + " / " + count + " frames", stats(i + 1));
+    }
+  }
   try {
     progress("Encoding 0 / " + count + " frames", stats(0));
-    for (let i = 0; i < count; i++) {
-      if (pending.length >= depth) await pending.shift();
+    if (primary && typeof VideoDecoder !== "undefined") {
+      try {
+        reader = await (
+          await import("./sequentialVideo")
+        ).sequentialVideo(primary);
+      } catch {
+        /* Unsupported containers use the existing frame-accurate seek path. */
+      }
+    }
+    if (direct) await encodeDirect(p, canvas, count, draw, write, stop);
+    else {
+      for (let i = 0; i < count; i++) {
+        if (pending.length >= depth) await pending.shift();
+        if (failure) throw failure;
+        if (stop()) throw Error("Export cancelled");
+        await draw(i);
+        previous = Promise.all([previous, capture(canvas)])
+          .then(async ([, bytes]) => {
+            if (failure || stop()) return;
+            await write(bytes, i);
+          })
+          .catch((error) => {
+            failure ??= error instanceof Error ? error : Error(String(error));
+          });
+        pending.push(previous);
+      }
+      await previous;
       if (failure) throw failure;
       if (stop()) throw Error("Export cancelled");
-      const t = frameTime(i, p.fps);
-      const seeks = video ? [seekFrame(video, t / S)] : [];
-      for (const { layer, source } of videos) {
-        if (t >= layer.start && t < layer.end)
-          seeks.push(seekFrame(source, (t - layer.start + layer.offset) / S));
-      }
-      if (seeks.length) await Promise.all(seeks);
-      paint(canvas, p, t, image || video, false, sources);
-      previous = Promise.all([previous, capture(canvas)])
-        .then(async ([, bytes]) => {
-          if (failure || stop()) return;
-          await invoke("frame", bytes);
-          const now = performance.now();
-          if (now - lastUpdate >= 350 || i === count - 1) {
-            lastUpdate = now;
-            progress(
-              "Encoding " + (i + 1) + " / " + count + " frames",
-              stats(i + 1),
-            );
-          }
-        })
-        .catch((error) => {
-          failure ??= error instanceof Error ? error : Error(String(error));
-        });
-      pending.push(previous);
     }
-    await previous;
-    if (failure) throw failure;
-    if (stop()) throw Error("Export cancelled");
   } catch (e) {
     failure = e instanceof Error ? e : Error(String(e));
     await Promise.all(pending);
     await invoke("finish", { abort: true });
     throw e;
+  } finally {
+    reader?.close();
   }
   progress("Checking output streams…", { ...stats(count), checking: true });
   return (await invoke<{ path: string }>("finish", { abort: false })).path;

@@ -50,7 +50,7 @@ try {
       transformCallback: () => 1,
       invoke: async (cmd, args) =>
         cmd === "encoders"
-          ? ["libx264"]
+          ? ["libx264", "h264_nvenc"]
           : cmd === "levels"
             ? {
                 seconds: window.shortAudio ? 1 : fixture.duration / 1e6,
@@ -220,6 +220,14 @@ try {
       .click();
     await page.getByText("720×720", { exact: true }).click();
     await page.waitForSelector("button:enabled:text('Render 2 full quality')");
+    const exportDialog = page.getByRole("dialog", { name: "Export video" });
+    const codec = exportDialog.getByLabel("Encoder", { exact: true });
+    await codec.selectOption("auto");
+    const speed = exportDialog.getByLabel("NVIDIA speed");
+    assert.equal(await speed.inputValue(), "h264_nvenc_p2");
+    await speed.selectOption("h264_nvenc_p1");
+    await codec.selectOption("libx264");
+    assert.equal(await speed.count(), 0);
     assert.ok(await page.getByLabel("After export").isDisabled());
     await page.keyboard.press("Escape");
     await page.evaluate(() => {

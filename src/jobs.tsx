@@ -10,7 +10,18 @@ export const renderPreset = z.object({
   fps: z.union([z.literal(24), z.literal(25), z.literal(30), z.literal(60)]),
   bitrate: z.int().min(1).max(100),
   masterEnd: z.int().min(0).max(14400000000),
-  encoder: z.enum(["libx264", "libx265", "h264_nvenc", "h264_amf", "h264_qsv"]),
+  encoder: z.enum([
+    "libx264",
+    "libx265",
+    "h264_nvenc",
+    "h264_nvenc_p1",
+    "h264_nvenc_p2",
+    "h264_nvenc_p4",
+    "h264_nvenc_p6",
+    "direct_h264",
+    "h264_amf",
+    "h264_qsv",
+  ]),
 });
 type Preset = z.infer<typeof renderPreset>;
 type Job = {

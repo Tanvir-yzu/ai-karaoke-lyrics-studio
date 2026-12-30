@@ -138,7 +138,7 @@ export const fresh = () => ({
   height: 1920,
   fps: 30,
   bitrate: 10,
-  encoder: "libx264",
+  encoder: "auto",
   model: globalThis.localStorage?.getItem("defaultModel") || "base",
   device: "cpu",
   alignmentDevice: "cpu",

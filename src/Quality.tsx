@@ -7,6 +7,7 @@ import { masterFor } from "./effects";
 import { inspect } from "./diagnose";
 import { safeInsets } from "./paint";
 import { routes } from "./Publisher";
+import { autoEncoder, nvModes, canEncodeDirect } from "./encoding";
 import { loadFonts } from "./services";
 export const sizes = [
   "720×1280",
@@ -78,16 +79,30 @@ export function Quality({
 }) {
   const [selected, select] = useState([p.width + "×" + p.height]),
     [fps, F] = useState(p.fps),
-    [encoder, E] = useState(p.encoder),
+    [choice, E] = useState(p.encoder),
+    [mode, setMode] = useState<keyof typeof nvModes>("h264_nvenc_p2"),
+    [direct, setDirect] = useState(false),
     [codecs, H] = useState<string[]>(),
     [route, R] = useState(routes[0]),
     [error, X] = useState(""),
     [status, D] = useState("Checking prepared media, fonts and mix…"),
     [ready, Y] = useState(false);
+  const codec = choice === "auto" ? autoEncoder(codecs ?? []) : choice;
+  const encoder = codec === "h264_nvenc" ? mode : codec;
   const list = useMemo(
     () => outputs({ ...p, encoder, fps }, selected),
     [p, selected, encoder, fps],
   );
+  useEffect(() => {
+    let active = true;
+    setDirect(false);
+    Promise.all(list.map(canEncodeDirect)).then((values) => {
+      if (active) setDirect(values.length > 0 && values.every(Boolean));
+    });
+    return () => {
+      active = false;
+    };
+  }, [list]);
   const duration = masterDuration(p);
   const warnings = useMemo(
     () =>
@@ -166,7 +181,10 @@ export function Quality({
     };
   }, [p, duration]);
   const disabled =
-    !ready || !!error || !codecs?.includes(encoder) || !list.length;
+    !ready ||
+    !!error ||
+    (choice === "direct_h264" ? !direct : !codecs?.includes(codec)) ||
+    !list.length;
   return (
     <div className="stack">
       <h3>Export Quality Center</h3>
@@ -202,16 +220,48 @@ export function Quality({
         </select>
         <select
           aria-label="Encoder"
-          value={encoder}
+          value={choice}
           onChange={(e) => E(e.target.value)}
         >
-          {[...new Set([encoder, ...(codecs || [])])].map((c) => (
+          <option value="auto">
+            Auto ·{" "}
+            {codecs ? autoEncoder(codecs) || "Unavailable" : "Detecting…"}
+          </option>
+          <option value="direct_h264" disabled={!direct}>
+            Direct GPU · H.264 {direct ? "" : "(unavailable)"}
+          </option>
+          {[
+            ...new Set(
+              [p.encoder, ...(codecs || [])].filter((c) => c !== "auto"),
+            ),
+          ].map((c) => (
             <option key={c} value={c}>
               {c} · {codecs?.includes(c) ? "probe passed" : "unverified"}
             </option>
           ))}
         </select>
       </div>
+      {codec === "h264_nvenc" && (
+        <label>
+          NVIDIA speed
+          <select
+            aria-label="NVIDIA speed"
+            value={mode}
+            onChange={(e) => setMode(e.target.value as keyof typeof nvModes)}
+          >
+            {Object.entries(nvModes).map(([key, label]) => (
+              <option value={key} key={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <small>
+        {codec === "direct_h264"
+          ? "Direct GPU skips JPEG conversion. If encoding fails, retry with Auto."
+          : "Auto prefers NVIDIA, then Intel or AMD, then CPU. Try Direct GPU to skip JPEG conversion. Faster presets may reduce detail."}
+      </small>
       <small>
         MP4 · {p.bitrate} Mbps + AAC · estimated{" "}
         {(list.reduce((n, o) => n + estimate(o), 0) / 2 ** 20).toFixed(1)} MiB

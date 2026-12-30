@@ -27,16 +27,62 @@ export function captionPasses(p: Project, t: number) {
   }
   return passes;
 }
+// One cache per immutable export, never shared with live editing.
+export type PaintCache = {
+  background?: HTMLCanvasElement;
+  lyrics?: HTMLCanvasElement;
+  key?: string;
+};
+function surface(width: number, height: number) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  return canvas;
+}
+
+export function lyricKey(
+  p: Project,
+  t: number,
+  pos: number,
+  channels: Set<string>,
+) {
+  if (!Number.isInteger(pos)) return;
+  const mode = p.style.mode;
+  let states = "";
+  for (const l of p.lines.slice(pos, pos + p.style.rows)) {
+    states += active(l, t) ? "a" : t >= l.end ? "b" : "c";
+    for (const c of l.chars) {
+      const timing =
+        mode === "Line"
+          ? l
+          : mode === "Word"
+            ? (l.words.find((w) => w.id === c.wordId) ?? c)
+            : c;
+      if (active(timing, t) && (mode === "Fade" || mode === "Fill")) return;
+      states += active(timing, t) ? "1" : t >= timing.end ? "2" : "0";
+    }
+  }
+  return JSON.stringify([pos, ...channels, states]);
+}
+type Visual = HTMLVideoElement | HTMLImageElement | VideoFrame;
+function dimensions(source: Visual) {
+  if ("displayWidth" in source)
+    return [source.displayWidth, source.displayHeight];
+  return "videoWidth" in source
+    ? [source.videoWidth, source.videoHeight]
+    : [source.naturalWidth, source.naturalHeight];
+}
 export function paint(
   canvas: HTMLCanvasElement,
   p: Project,
   t: number,
-  media?: HTMLVideoElement | HTMLImageElement | null,
+  media?: Visual | null,
   safe: boolean | string = false,
-  sources?: import("./Layers").MediaMap,
+  sources?: ReadonlyMap<string, Visual>,
+  cache?: PaintCache,
 ) {
-  const ctx = canvas.getContext("2d")!,
-    s = p.style,
+  let ctx = canvas.getContext("2d")!;
+  const s = p.style,
     w = p.width,
     h = p.height,
     u = Math.min(w, h) / 1080,
@@ -44,7 +90,13 @@ export function paint(
     duration = masterDuration(p) || 1;
   ctx.save();
   ctx.scale(canvas.width / w, canvas.height / h);
-  backdrop(ctx, s, w, h);
+  if (cache && s.pattern !== "None") {
+    if (!cache.background) {
+      cache.background = surface(w, h);
+      backdrop(cache.background.getContext("2d")!, s, w, h);
+    }
+    ctx.drawImage(cache.background, 0, 0);
+  } else backdrop(ctx, s, w, h);
   const box = (x: number, y: number, b: number, d: number, r: number) => {
     ctx.beginPath();
     ctx.roundRect(x, y, b, d, r);
@@ -60,15 +112,14 @@ export function paint(
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   function layer(
-    source: HTMLVideoElement | HTMLImageElement | undefined,
+    source: Visual | undefined,
     x = 50,
     y = 50,
     scale = 100,
     cover = false,
   ) {
     if (!source) return;
-    const iw = "videoWidth" in source ? source.videoWidth : source.naturalWidth,
-      ih = "videoHeight" in source ? source.videoHeight : source.naturalHeight;
+    const [iw, ih] = dimensions(source);
     if (!iw || !ih || ("readyState" in source && source.readyState < 2)) return;
     const k =
       ((cover ? Math.max(w / iw, h / ih) : Math.min(w / iw, h / ih)) * scale) /
@@ -82,14 +133,13 @@ export function paint(
     );
   }
   function mainVisual(
-    source: HTMLVideoElement | HTMLImageElement,
+    source: Visual,
     x: number,
     y: number,
     width: number,
     height: number,
   ) {
-    const iw = "videoWidth" in source ? source.videoWidth : source.naturalWidth,
-      ih = "videoHeight" in source ? source.videoHeight : source.naturalHeight;
+    const [iw, ih] = dimensions(source);
     if (!iw || !ih || ("readyState" in source && source.readyState < 2)) return;
     const draw = (k: number, anchor = 0.5) =>
       ctx.drawImage(
@@ -137,12 +187,7 @@ export function paint(
     g.addColorStop(1, "#8951a5");
     ctx.fillStyle = g;
     ctx.fillRect(m, m, w - 2 * m, vh);
-    const iw =
-        media &&
-        ("videoWidth" in media ? media.videoWidth : media.naturalWidth),
-      ih =
-        media &&
-        ("videoHeight" in media ? media.videoHeight : media.naturalHeight);
+    const [iw, ih] = media ? dimensions(media) : [0, 0];
     if (
       media &&
       iw &&
@@ -208,6 +253,22 @@ export function paint(
     slot = (h - top - m) / s.rows;
   for (const [t, channels] of passes) {
     const pos = position(p.lines, t, s.scroll);
+    const target = ctx;
+    const key =
+      cache && passes.size === 1 && p.lines.length
+        ? lyricKey(p, t, pos, channels)
+        : undefined;
+    if (cache && key) {
+      if (cache.key === key && cache.lyrics) {
+        ctx.drawImage(cache.lyrics, 0, 0);
+        continue;
+      }
+      cache.lyrics ??= surface(w, h);
+      ctx = cache.lyrics.getContext("2d")!;
+      ctx.clearRect(0, 0, w, h);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+    }
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, top, w, h - top);
@@ -368,6 +429,11 @@ export function paint(
       ctx.restore();
     }
     ctx.restore();
+    if (cache && key && cache.lyrics) {
+      cache.key = key;
+      ctx = target;
+      ctx.drawImage(cache.lyrics, 0, 0);
+    }
   }
   if (s.progress) {
     ctx.fillStyle = s.active;
