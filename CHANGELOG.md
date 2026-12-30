@@ -1,3 +1,7 @@
+## 0.8.11
+
+- Automated patch from main at 0a0838d5fe4b. See the release notes for commits since v0.8.10.
+
 ## 0.8.10
 
 - Add AI Motion Studio with audio, script and image workflows, editable scenes and timed audio tracks.

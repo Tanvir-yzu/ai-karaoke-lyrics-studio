@@ -1972,7 +1972,7 @@ dependencies = [
 
 [[package]]
 name = "karaflow"
-version = "0.8.10"
+version = "0.8.11"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
