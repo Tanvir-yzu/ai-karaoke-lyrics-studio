@@ -109,6 +109,106 @@ function stages(list) {
     ["Publish", publish],
   ];
 }
+const icons = {
+  validate: "M12 2 3 6v6q1 7 9 10 8-3 9-10V6Z M8 12l3 3 5-6",
+  test: "M8 3h8M10 3v7L4 19q-1 2 2 2h12q3 0 2-2l-6-9V3M7 15h10",
+  build: "M12 2 2 7l10 5 10-5ZM2 12l10 5 10-5M2 17l10 5 10-5",
+  sign: "M4 16 17 3l4 4L8 20l-5 1ZM14 6l4 4M13 21h8",
+  publish: "M12 16V3m-6 6 6-6 6 6M3 15v6h18v-6",
+  download: "M12 3v13m-6-6 6 6 6-6M3 15v6h18v-6",
+  setup:
+    "M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
+  success: "M4 12l5 5L20 6",
+  failed: "M6 6l12 12M18 6 6 18",
+  waiting: "M12 6v6l4 2M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0",
+};
+function motion(stage, name) {
+  if (
+    /^post |complete job|set up job|windows-build|build_mode|login/i.test(name)
+  )
+    return "setup";
+  if (/checkout|download|install pinned/i.test(name)) return "download";
+  if (/^sign and verify updater/i.test(name)) return "sign";
+  if (/upload-artifact|and publish/i.test(name)) return "publish";
+  if (/verify|validate|audit|scan/i.test(name)) return "validate";
+  if (/build .*installer|stage-release/i.test(name)) return "build";
+  if (/test|lint|tsc|ruff|clippy|cargo fmt/i.test(name)) return "test";
+  return icons[stage] ? stage : "setup";
+}
+function label(name) {
+  return name
+    .replace(/^Run /, "")
+    .replace(/@[a-f0-9]{40}/gi, "")
+    .replace(/^if .*BUILD_MODE.*/, "Check signing configuration")
+    .replace("./.github/actions/windows-build", "Prepare Windows toolchain")
+    .replace("actions/upload-artifact", "Upload verified installer")
+    .replace("actions/checkout", "Check out source");
+}
+function clock(item) {
+  const el = make("span", "time", duration(item));
+  if (item?.status === "in_progress" && !item.conclusion && item.started_at)
+    el.dataset.started = item.started_at;
+  return el;
+}
+function activity(current, parts) {
+  const failed = jobs.find((j) => state(j)[0] === "failed");
+  const job = failed || jobs.find((j) => j.status === "in_progress");
+  const step = job?.steps?.find((s) =>
+    failed ? state(s)[0] === "failed" : s.status === "in_progress",
+  );
+  const stage =
+    parts.find(
+      ([, j]) => j?.id === job?.id && job && state(j)[0] === state(job)[0],
+    )?.[0] || "Release";
+  const status = failed ? "failed" : state(current)[0];
+  const running = status === "running" && job;
+  const effect = running
+    ? motion(stage.toLowerCase(), step?.name || "")
+    : status === "running"
+      ? "waiting"
+      : status;
+  $("activity").className = running ? "running" : effect;
+  $("activity").dataset.effect = effect;
+  $("symbol").setAttribute("d", icons[effect]);
+  $("phase").textContent = job
+    ? stage + (failed ? " failed" : " in progress")
+    : "Workflow status";
+  $("detail").textContent = job
+    ? label(step?.name || job.name)
+    : status === "success"
+      ? "Release workflow passed"
+      : current.conclusion
+        ? state(current)[1]
+        : "Waiting for GitHub Actions";
+  const list = jobs.flatMap((j) => (j.steps || []).map((s) => [j, s]));
+  const sequence = job?.steps || [];
+  const index = sequence.indexOf(step);
+  $("subline").textContent = job
+    ? [
+        job.name,
+        index >= 0 ? "Step " + (index + 1) + " of " + sequence.length : "",
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "Windows x64 · " +
+      (list.length
+        ? list.filter(([, s]) => s.conclusion === "success").length +
+          " steps passed"
+        : "Awaiting workflow steps");
+  if (duration(step)) $("subline").append(" · ", clock(step));
+  $("activityLog").hidden = !list.length;
+  $("activityCount").textContent = "(" + list.length + ")";
+  $("tasks").replaceChildren(
+    ...list.map(([j, s]) => {
+      const row = make("li", state(s)[0], "");
+      const link = make("a", "", label(s.name));
+      link.href =
+        runUrl(current.id) + "/job/" + j.id + "#step:" + s.number + ":1";
+      row.append(link, clock(s), badge(s));
+      return row;
+    }),
+  );
+}
 function render() {
   const current = runs.find((r) => r.id === selected) || runs[0];
   if (!current) return;
@@ -128,38 +228,30 @@ function render() {
       const [cls, status] = state(job);
       if (cls === "success") passed++;
       const li = document.createElement("li");
+      li.className = cls;
       const box = make(job ? "a" : "div", "step " + cls, "");
       if (job) box.href = runUrl(current.id) + "/job/" + job.id;
       box.title = name + " · " + status + (job ? " · Open job logs" : "");
+      const mark = make("span", "mark", "");
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      const path = document.createElementNS(svg.namespaceURI, "path");
+      path.setAttribute("d", icons[name.toLowerCase()]);
+      svg.append(path);
+      mark.append(svg);
+      box.setAttribute("aria-label", box.title);
       box.append(
-        make(
-          "span",
-          "mark",
-          { success: "✓", failed: "!", running: "", waiting: "·" }[cls],
-        ),
+        mark,
         make("span", "", name),
-        make("span", "time", duration(job) || status),
+        duration(job) ? clock(job) : make("span", "time", status),
       );
       li.append(box);
       return li;
     }),
   );
-  const failed = jobs.find((j) => state(j)[0] === "failed");
-  const active = failed || jobs.find((j) => j.status === "in_progress");
-  const step = active?.steps?.find((s) =>
-    failed ? s.conclusion === "failure" : s.status === "in_progress",
-  );
-  $("count").textContent = passed + " / 5 passed";
+  $("count").textContent = passed + " / 5 stages passed";
   $("bar").value = passed;
-  $("detail").textContent = failed
-    ? "Failed · " + (step?.name || failed.name)
-    : current.conclusion === "success"
-      ? "Release workflow passed"
-      : current.conclusion
-        ? state(current)[1]
-        : active
-          ? step?.name || active.name
-          : "Waiting for GitHub Actions";
+  activity(current, parts);
   $("runs").replaceChildren(
     ...runs.map((r) => {
       const btn = make("button", "", "");
@@ -297,7 +389,14 @@ document.addEventListener("visibilitychange", () => {
 });
 setInterval(() => {
   const r = runs.find((r) => r.id === selected) || runs[0];
-  if (r?.status === "in_progress" && !document.hidden)
+  if (r?.status === "in_progress" && !document.hidden) {
     $("elapsed").textContent = duration(r);
+    document.querySelectorAll("[data-started]").forEach((el) => {
+      el.textContent = duration({
+        started_at: el.dataset.started,
+        status: "in_progress",
+      });
+    });
+  }
 }, 1000);
 refresh();

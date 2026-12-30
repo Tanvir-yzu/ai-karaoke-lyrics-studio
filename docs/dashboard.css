@@ -1,14 +1,14 @@
 ﻿:root {
   color-scheme: dark;
-  --bg: #090e19;
-  --card: #121b2c;
-  --stroke: #28354a;
+  --bg: #090b14;
+  --card: #121524;
+  --stroke: #292e46;
   --fg: #f1f5ff;
   --secondary: #a3b3cb;
   --accent: #b8a3ff;
   --good: #51e1b6;
   --bad: #ff938b;
-  --active: #79c7ff;
+  --active: #ac99ff;
   --button: #b9a3ff;
 }
 :root.light {
@@ -41,7 +41,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 .wrap {
-  width: min(1080px, 92%);
+  width: min(1120px, 92%);
   margin: auto;
 }
 .flex,
@@ -161,7 +161,7 @@ small {
 #steps {
   list-style: none;
   padding: 0;
-  margin: 28px 0;
+  margin: 22px 0;
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   gap: 22px;
@@ -181,8 +181,8 @@ small {
 .step {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 6px 10px;
-  padding: 16px 13px;
+  gap: 2px 11px;
+  padding: 16px 12px;
   border-radius: 13px;
   border: 1px solid var(--stroke);
   background: color-mix(in srgb, var(--bg) 50%, transparent);
@@ -231,17 +231,10 @@ a.step:hover {
   place-items: center;
   font-size: 14px;
   padding: 0;
-  width: 23px;
-  height: 23px;
-}
-.running .mark:before {
-  content: "";
-  border: 2px solid currentColor;
-  border-bottom-color: transparent;
-  border-radius: 50%;
-  height: 11px;
-  width: 11px;
-  animation: spin 1s linear infinite;
+  width: 36px;
+  height: 36px;
+  grid-row: span 2;
+  border-radius: 11px;
 }
 @keyframes spin {
   to {
@@ -452,8 +445,434 @@ footer {
     font-size: 12px;
   }
 }
+
+body {
+  background:
+    radial-gradient(
+      ellipse at 70% 0%,
+      color-mix(in srgb, var(--accent) 8%, transparent),
+      transparent 50%
+    ),
+    var(--bg);
+}
+header {
+  background: color-mix(in srgb, var(--card) 60%, transparent);
+}
+header .wrap {
+  height: 64px;
+}
+.heading {
+  margin: 26px 0 22px;
+}
+#updated:before,
+.badge:before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 2px;
+  margin-right: 8px;
+}
+#updated:before {
+  color: var(--good);
+}
+body:has(#warning:not([hidden])) #updated:before {
+  color: var(--bad);
+}
+#pipeline {
+  background: linear-gradient(
+    120deg,
+    color-mix(in srgb, var(--accent) 5%, var(--card)),
+    var(--card) 65%
+  );
+}
+#activity {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 20px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--stroke));
+  background:
+    radial-gradient(ellipse 48% 150% at 82% 60%, #7545ed36, transparent),
+    color-mix(in srgb, var(--accent) 6%, var(--bg));
+  min-height: 174px;
+}
+#activity:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(var(--accent) 0.9px, transparent 1px) 0 0/15px
+    15px;
+  mask-image: linear-gradient(90deg, transparent 20%, black);
+  opacity: 0.25;
+}
+.summary {
+  padding: 24px 0 24px 28px;
+  min-width: 0;
+}
+#phase,
+.signal {
+  color: var(--tone, var(--accent));
+}
+#detail {
+  font-size: clamp(21px, 2.35vw, 30px);
+  margin: 12px 0 8px;
+  text-wrap: balance;
+}
+#subline {
+  color: var(--secondary);
+  font-size: 14px;
+}
+.signal {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  height: 16px;
+}
+.signal i {
+  width: 3px;
+  height: 6px;
+  background: currentColor;
+  border-radius: 4px;
+}
+.signal i:nth-child(2) {
+  height: 16px;
+  animation-delay: -0.4s;
+}
+.signal i:nth-child(3) {
+  height: 12px;
+  animation-delay: -0.65s;
+}
+.signal i:nth-child(4) {
+  height: 8px;
+  animation-delay: -0.2s;
+}
+#scene {
+  height: auto;
+  width: min(40%, 360px);
+  flex: none;
+  margin-right: 3%;
+  overflow: visible;
+  stroke-width: 1;
+  pointer-events: none;
+}
+.wires {
+  stroke: var(--accent);
+  stroke-opacity: 0.35;
+}
+.packets {
+  stroke-dasharray: 14 150;
+  stroke-opacity: 1;
+  stroke-width: 2;
+  opacity: 0;
+}
+.medal {
+  fill: var(--card);
+  stroke: var(--tone, var(--accent));
+  stroke-width: 2;
+}
+#symbol {
+  stroke: var(--tone, var(--accent));
+  stroke-width: 2.3;
+  transform-origin: 12px 12px;
+}
+.scan {
+  opacity: 0;
+  stroke: #9efffd;
+  stroke-width: 2;
+  filter: drop-shadow(0 0 4px cyan);
+}
+.running .packets {
+  animation: transmit 2s linear infinite;
+  opacity: 1;
+}
+.running .signal i {
+  animation-name: equalize;
+  animation-duration: 0.8s;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+[data-effect="build"] .lid {
+  animation: assemble 2.6s ease-in-out infinite;
+}
+[data-effect="build"] .middle {
+  animation: assemble 2.6s ease-in-out -0.24s infinite;
+  --travel: 10px;
+}
+[data-effect="validate"] .scan {
+  animation: scan 2s ease-in-out infinite;
+}
+[data-effect="test"] .lid {
+  animation: breathe 1.5s ease-in-out infinite;
+}
+[data-effect="test"] #symbol {
+  animation: shake 1.6s ease-in-out infinite;
+}
+[data-effect="sign"] #symbol {
+  stroke-dasharray: 86;
+  animation: draw 2s ease-in-out infinite;
+}
+[data-effect="sign"] .lid {
+  animation: stamp 2s ease-out infinite;
+}
+[data-effect="setup"] #symbol,
+#refresh:disabled svg {
+  animation: spin 3s linear infinite;
+}
+[data-effect="publish"] #symbol,
+[data-effect="download"] #symbol {
+  animation: push 1.5s ease-in-out infinite;
+}
+[data-effect="download"] #symbol {
+  animation-direction: reverse;
+}
+[data-effect="publish"] .packets {
+  animation-direction: reverse;
+}
+[data-effect="publish"] .lid {
+  animation: breathe 2s infinite;
+}
+[data-effect="success"] #symbol {
+  stroke-dasharray: 30;
+  animation: check 0.65s ease-out;
+}
+#steps li.success + li:before {
+  background: var(--good);
+}
+#steps li.running:before {
+  background: linear-gradient(
+    90deg,
+    var(--stroke),
+    var(--accent),
+    var(--stroke)
+  );
+  background-size: 200%;
+  animation: flow 1.4s linear infinite;
+}
+.step.running .mark,
+.badge.running:before {
+  animation: pulse 2s ease-out infinite;
+}
+.step.success .mark:after {
+  content: "\2713";
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  font: bold 10px/15px system-ui;
+  width: 15px;
+  text-align: center;
+  background: var(--good);
+  color: var(--bg);
+  border-radius: 50%;
+}
+.mark {
+  position: relative;
+}
+.step.running {
+  box-shadow: 0 0 18px #9362fa20;
+}
+a.step,
+button,
+#download {
+  transition:
+    background 0.2s,
+    transform 0.2s,
+    box-shadow 0.2s;
+}
+a.step:hover,
+#download:hover {
+  transform: translateY(-2px);
+}
+#download {
+  background: linear-gradient(115deg, var(--button), #99d1ff);
+}
+#activityLog {
+  margin-top: 18px;
+  font-size: 14px;
+}
+summary {
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+#tasks {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  max-height: 340px;
+  overflow: auto;
+}
+#tasks li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px;
+  border-top: 1px solid var(--stroke);
+}
+#tasks a {
+  color: var(--fg);
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}
+#tasks .running {
+  background: color-mix(in srgb, var(--active) 10%, transparent);
+}
+#tasks .badge,
+#tasks .time {
+  flex: none;
+  font-size: 12px;
+}
+@keyframes assemble {
+  0%,
+  100% {
+    transform: translateY(-6px);
+  }
+  50%,
+  70% {
+    transform: translateY(var(--travel, 21px));
+  }
+}
+@keyframes transmit {
+  to {
+    stroke-dashoffset: -164;
+  }
+}
+@keyframes scan {
+  0%,
+  100% {
+    transform: translateY(-65px);
+  }
+  50% {
+    transform: translateY(52px);
+    opacity: 1;
+  }
+}
+@keyframes equalize {
+  to {
+    transform: scaleY(0.35);
+  }
+}
+@keyframes breathe {
+  50% {
+    transform: translateY(-11px);
+  }
+}
+@keyframes shake {
+  25% {
+    transform: rotate(-22deg);
+  }
+  75% {
+    transform: rotate(22deg);
+  }
+}
+@keyframes draw {
+  0% {
+    stroke-dashoffset: 86;
+  }
+  80%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes stamp {
+  60% {
+    transform: translateY(-5px);
+  }
+  75% {
+    transform: translateY(12px);
+  }
+}
+@keyframes push {
+  0% {
+    transform: translateY(6px);
+    opacity: 0;
+  }
+  35%,
+  65% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-6px);
+    opacity: 0;
+  }
+}
+@keyframes check {
+  from {
+    stroke-dashoffset: 30;
+  }
+}
+@keyframes flow {
+  to {
+    background-position: -200%;
+  }
+}
+@keyframes pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--active) 35%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 8px transparent;
+  }
+}
+@media (max-width: 780px) {
+  #scene {
+    margin: 0;
+  }
+  .summary {
+    padding: 18px;
+  }
+  #steps li + li:before {
+    left: 32px;
+  }
+  #tasks .time {
+    display: none;
+  }
+}
+@media (max-width: 560px) {
+  #activity {
+    flex-direction: column-reverse;
+    text-align: center;
+  }
+  #activity .flex {
+    justify-content: center;
+  }
+  .summary {
+    padding: 6px 12px 20px;
+    width: 100%;
+  }
+  #scene {
+    width: 235px;
+    margin: 8px auto 0;
+  }
+  #count,
+  .kicker {
+    font-size: 11px;
+  }
+  #elapsed {
+    font-size: 14px;
+  }
+  .panel {
+    padding: 14px;
+  }
+  #subline {
+    font-size: 12px;
+  }
+  #tasks .badge {
+    padding: 4px 7px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  *:before,
+  *:after {
     animation: none !important;
     transition: none !important;
   }

@@ -7,7 +7,7 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; connect-src https://api.github.com; object-src 'none'; base-uri 'none'"
     />
-    <title>KaraFlow AI · Windows releases</title>
+    <title>KaraFlow AI · Live release dashboard</title>
     <link rel="icon" href="icon.png" />
     <link rel="stylesheet" href="dashboard.css" />
     <script defer src="dashboard.js"></script>
@@ -59,9 +59,86 @@
           <span id="state"></span><strong id="elapsed" class="push"></strong>
         </div>
         <div id="meta"></div>
+        <div id="activity">
+          <div class="summary">
+            <div class="flex kicker">
+              <span class="signal" aria-hidden="true"
+                ><i></i><i></i><i></i><i></i></span
+              ><span id="phase">Release status</span>
+            </div>
+            <h3 id="detail" aria-live="polite">Waiting for workflow data</h3>
+            <div id="subline"></div>
+          </div>
+          <svg id="scene" viewBox="0 0 360 172" aria-hidden="true">
+            <defs>
+              <linearGradient id="surface" x2="1" y2="1">
+                <stop stop-color="#9e8aff" />
+                <stop offset=".52" stop-color="#684dee" />
+                <stop offset="1" stop-color="#4430ac" />
+              </linearGradient>
+              <linearGradient id="edge">
+                <stop stop-color="#442ca6" />
+                <stop offset=".5" stop-color="#30217e" />
+                <stop offset="1" stop-color="#7563ff" />
+              </linearGradient>
+              <g id="slab" stroke-linejoin="round">
+                <path
+                  fill="url(#edge)"
+                  stroke="#9487fc"
+                  d="M-77 0v9q0 4 5 6l66 31q6 3 12 0l66-31q5-2 5-6V0Z"
+                />
+                <path
+                  fill="url(#surface)"
+                  stroke="#cec6ff"
+                  d="M-72-5l66-31q6-3 12 0l66 31q10 5 0 10L6 36q-6 3-12 0L-72 5q-10-5 0-10Z"
+                />
+                <path
+                  stroke="#abfff5"
+                  stroke-width="3"
+                  d="M45 22l12-6m6-3 3-1.5"
+                />
+              </g>
+              <path
+                id="circuit"
+                d="M0 40h42l65 32h38M0 85h127M0 132h53l58-29h39M55 159l81-40h32"
+              />
+            </defs>
+            <g class="wires">
+              <use href="#circuit" />
+              <use href="#circuit" transform="translate(360 0) scale(-1 1)" />
+              <g class="packets">
+                <use href="#circuit" />
+                <use href="#circuit" transform="translate(360 0) scale(-1 1)" />
+              </g>
+            </g>
+            <g transform="translate(180 114)">
+              <use href="#slab" opacity=".65" />
+              <g class="middle"><use href="#slab" y="-24" /></g>
+              <g class="lid">
+                <use href="#slab" y="-51" />
+                <g
+                  transform="translate(0 -51) matrix(1.56 .75 -1.56 .75 0 0) translate(-12 -12)"
+                >
+                  <path
+                    fill="#fff"
+                    stroke="none"
+                    d="M1 1h10v10H1zm12 0h10v10H13zM1 13h10v10H1zm12 0h10v10H13z"
+                  />
+                </g>
+              </g>
+              <path class="scan" d="M-91-26h182" />
+            </g>
+            <g transform="translate(252 103)">
+              <circle r="25" class="medal" />
+              <g transform="translate(-15 -15) scale(1.25)">
+                <path id="symbol" />
+              </g>
+            </g>
+          </svg>
+        </div>
         <ol id="steps"></ol>
         <div class="flex">
-          <span id="detail">Waiting for workflow data</span
+          <span class="kicker">Pipeline progress</span
           ><strong class="push" id="count"></strong>
         </div>
         <progress
@@ -70,6 +147,10 @@
           max="5"
           aria-label="Release stages passed"
         ></progress>
+        <details id="activityLog" hidden>
+          <summary>Workflow steps <span id="activityCount"></span></summary>
+          <ol id="tasks"></ol>
+        </details>
       </section>
       <div class="columns">
         <section class="panel history">
