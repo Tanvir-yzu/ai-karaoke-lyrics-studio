@@ -39,6 +39,25 @@ async function smoke() {
   await project("save", { ...p, motion });
   const saved = await project<Project>("open", { id: p.id });
   validate(saved.motion, assets);
+  await invoke("motion_voice", {
+    text: "Testing local narration.",
+    seconds: 1,
+  });
+  await invoke("motion_voice", { text: "", seconds: 1 });
+  let cancel = false;
+  const interrupted = await exportMotion(
+    saved,
+    (msg) => {
+      if (msg.startsWith("Encoding")) cancel = true;
+    },
+    () => cancel,
+  ).then(
+    () => false,
+    (e) => /cancel/i.test(String(e)),
+  );
+  if (!interrupted) throw Error("Native cancellation failed");
+  report("Native cancellation passed");
+  report("Begin native");
   const start = performance.now();
   const output = await exportMotion(saved, report, () => false);
   report("Native " + output + " " + Math.round(performance.now() - start));
