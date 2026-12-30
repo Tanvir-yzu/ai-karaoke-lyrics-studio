@@ -62,3 +62,7 @@ Choose Audio Editor in the sidebar or in Audio & Lyrics. Upload a track first. T
 6. Reset returns the controls to flat EQ with a -1 dB limiter. Remove effects bypasses processing completely. Cancel discards unapplied changes. Undo and redo work on applied settings.
 
 Use recordings you own or have permission to publish. Audio processing does not change who owns the recording or guarantee a claim-free upload.
+
+## AI Motion Studio
+
+Choose **AI Motion Studio** from the rail. Start with Audio, Script or Image, review the transcript and use Export MP4 inside the workspace. See the [complete workflow](docs/MOTION_STUDIO.md#create-a-project).

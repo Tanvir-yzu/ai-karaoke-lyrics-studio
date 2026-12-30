@@ -23,3 +23,7 @@ The React importer uses the existing serialized job scheduler for analysis and t
 Startup creates additive downloads and download_settings tables on v3 databases and marks interrupted transfers. A per-project request fingerprint reuses completed results while the media engine deduplicates actual bytes by content hash. Original downloads live under downloads/<project UUID> or a user-selected base. The existing media cache holds previews, waveforms and PCM audio.
 
 The editor updates assets, audio, visual, style and dimensions in one undoable operation. The main timeline reads audio and visual directly. Locked replacement clips are rejected. Optional AI processing uses the same persistent stages and provider controls as manual editing. The shared canvas handles Fit, Fill, Crop with vertical focus, Stretch and Blurred background. Older styles default to Crop.
+
+## AI Motion Studio
+
+The optional motion property uses ScenePlan v1 inside the existing project JSON. The [motion data flow](docs/MOTION_STUDIO.md#data-flow) connects the shared studio store and local worker to a single frame painter used in WebView2 and controlled HyperFrames compositions. The separate motion_render job kind keeps retries out of karaoke export.

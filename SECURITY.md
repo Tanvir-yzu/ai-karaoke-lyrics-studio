@@ -57,3 +57,7 @@ Require rights and platform permission before analysis or retrieval. Never provi
 Default limits are 90 seconds for analysis, two hours for the download workflow, 2 GiB of source data and four hours of media. The disk check is a preflight and cannot guarantee sufficient space for proxies. Keep the download directory private and trusted. History contains titles, paths and project associations. Removing entries keeps files. Normal cancellation drops temporary files. Check for abandoned .karaflow- directories after a crash.
 
 The update check queries PyPI only on request. Installation requires an exact reviewed filename, files.pythonhosted.org and a compiled SHA-256 match. Newer unreviewed versions require a KaraFlow release. Update the bundled package and runtime pin together. This development build has no OS-level sandbox or code signature.
+
+## AI Motion Studio
+
+The optional renderer uses hash checks, a cleared environment, sandboxed Chrome, controlled HTML, loopback restrictions and a private temporary project. It runs with the user's OS permissions. [Isolation limitations and release gates](docs/MOTION_STUDIO.md#privacy-and-security).

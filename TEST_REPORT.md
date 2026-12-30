@@ -230,3 +230,7 @@ The 329997885-byte x64 NSIS build passed tests/check_installer.py, including CRC
 ## KaraFlow 0.5.0 development build
 
 41 frontend and 18 default Rust tests passed. The FFmpeg impulse test covers the full filter chain, preserved sample count, peak timing, limiter ceiling, a timeline mix and unchanged original bytes. A Chrome component check using a silent fixture and a test IPC adapter exercised the 12 sliders, preset, reset and Before and After playback from the two-second playhead. A separate preview and video sync test matched 60 frames. TypeScript, ESLint and Clippy passed. No clean-host install or subjective listening test was performed.
+
+## AI Motion Studio
+
+See [Motion Studio verification](verification/motion/REPORT.md) for the Windows audio-to-video run, frame counts, timing, memory, regression coverage and outstanding gates.
