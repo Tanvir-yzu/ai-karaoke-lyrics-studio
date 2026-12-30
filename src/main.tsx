@@ -165,10 +165,18 @@ function Studio({ initialMessage = "", restored = false } = {}) {
     current = useRef(p);
   const song = p.assets.find((x) => x.id === p.audio),
     visual = p.assets.find((x) => x.id === p.visual),
+    emptyPreview =
+      !song &&
+      !visual &&
+      !p.layers.some(
+        (l) =>
+          ["main", "background", "image", "video"].includes(l.kind) &&
+          p.assets.some((a) => a.id === l.asset),
+      ),
     duration =
       masterDuration(p) || (visual?.kind === "video" ? visual.duration : 0),
     selected = p.lines.find((l) => l.id === id),
-    live = p.lines.find((l) => active(l, time));
+    live = duration ? p.lines.find((l) => active(l, time)) : undefined;
   const close = () => {
       if (modal === "AI Sync Doctor" && loop) {
         Loop(false);
@@ -423,8 +431,17 @@ function Studio({ initialMessage = "", restored = false } = {}) {
     let last = -1;
     const a = audio.current!,
       v = video.current;
+    if (!duration) {
+      a.pause();
+      a.onloadedmetadata = null;
+      if (!a.hasAttribute("src") && a.currentSrc) a.load();
+      Playing(false);
+      Time(0);
+      Loop(false);
+      if (emptyPreview) return;
+    }
     function draw() {
-      let t = Math.round(a.currentTime * S);
+      let t = duration ? Math.round(a.currentTime * S) : 0;
       if (
         p.masterEnd &&
         duration &&
@@ -1252,12 +1269,33 @@ function Studio({ initialMessage = "", restored = false } = {}) {
                   )}
                   <B
                     onClick={() => {
-                      if (confirm("Remove from project?"))
-                        edit({
-                          assets: p.assets.filter((x) => x !== a),
-                          audio: a === song ? "" : p.audio,
-                          visual: a === visual ? "" : p.visual,
-                        });
+                      const layers = p.layers.filter(
+                        (layer) => layer.asset !== a.id,
+                      );
+                      const count = p.layers.length - layers.length;
+                      if (
+                        !confirm(
+                          `Remove this media${count ? " and " + count + " linked layers" : ""} from the project? Lyrics and translations will be kept.`,
+                        )
+                      )
+                        return;
+                      if (a === song || (!song && a === visual)) {
+                        audio.current?.pause();
+                        if (audio.current)
+                          audio.current.onloadedmetadata = null;
+                        Mixed("");
+                        Time(0);
+                        Playing(false);
+                        Loop(false);
+                        Id("");
+                      }
+                      edit({
+                        layers,
+                        assets: p.assets.filter((x) => x !== a),
+                        audio: a === song ? "" : p.audio,
+                        visual: a === visual ? "" : p.visual,
+                        ...(a === song ? { stem: "audio", vocals: false } : {}),
+                      });
                     }}
                   >
                     Remove
@@ -1593,20 +1631,32 @@ function Studio({ initialMessage = "", restored = false } = {}) {
             className="screen"
             onDoubleClick={() => canvas.current?.requestFullscreen()}
           >
-            <canvas
-              ref={canvas}
-              width={Math.round(p.width * quality)}
-              height={Math.round(p.height * quality)}
-              style={{ aspectRatio: p.width + "/" + p.height }}
-            />
-            {!song && !visual && (
+            {!emptyPreview ? (
+              <canvas
+                ref={canvas}
+                width={Math.round(p.width * quality)}
+                height={Math.round(p.height * quality)}
+                style={{ aspectRatio: p.width + "/" + p.height }}
+              />
+            ) : (
               <div className="welcome">
-                <strong>Build your first karaoke video</strong>
-                <span>Import a song to begin</span>
+                <strong>
+                  {p.lines.length
+                    ? "No media selected"
+                    : "Build your first karaoke video"}
+                </strong>
+                <span>
+                  {p.lines.length
+                    ? "Your lyrics are still in this project. Import media to preview them."
+                    : "Import a song to begin"}
+                </span>
                 <B onClick={() => importFiles()} variant="default">
                   <Plus />
                   Import media
                 </B>
+                {p.lines.length > 0 && (
+                  <B onClick={() => open("New Project")}>Start a new project</B>
+                )}
               </div>
             )}
           </div>
@@ -1644,7 +1694,7 @@ function Studio({ initialMessage = "", restored = false } = {}) {
           <audio
             ref={audio}
             src={
-              mixed ||
+              (song && mixed) ||
               url(song, p.stem) ||
               (visual?.kind === "video" ? url(visual) : undefined)
             }
@@ -1668,16 +1718,25 @@ function Studio({ initialMessage = "", restored = false } = {}) {
             <img hidden crossOrigin="anonymous" ref={image} src={url(visual)} />
           )}
           <div className="controls">
-            <button aria-label="Play or pause" onClick={play}>
+            <button
+              aria-label="Play or pause"
+              disabled={!duration}
+              onClick={play}
+            >
               {playing ? <Pause /> : <Play fill="white" />}
             </button>
             <button
               title="Previous frame"
+              disabled={!duration}
               onClick={() => seek(time - S / p.fps)}
             >
               <ChevronFirst />
             </button>
-            <button title="Next frame" onClick={() => seek(time + S / p.fps)}>
+            <button
+              title="Next frame"
+              disabled={!duration}
+              onClick={() => seek(time + S / p.fps)}
+            >
               <ChevronLast />
             </button>
             <span>
@@ -1685,6 +1744,7 @@ function Studio({ initialMessage = "", restored = false } = {}) {
             </span>
             <input
               aria-label="Seek"
+              disabled={!duration}
               type="range"
               max={duration || 1}
               value={time}
@@ -1718,6 +1778,7 @@ function Studio({ initialMessage = "", restored = false } = {}) {
             </div>
             <button
               title="Fullscreen"
+              disabled={emptyPreview}
               onClick={() => canvas.current?.requestFullscreen()}
             >
               <Maximize />

@@ -451,22 +451,23 @@ nav svg.lucide {
   background: black;
 }
 .welcome {
-  position: absolute;
-  top: 60%;
-  left: 50%;
-  transform: translate(-50%, -25%);
+  padding: 1.5rem;
+  border-radius: 1rem;
+  border: 1px dashed var(--stroke);
+  background: var(--panel);
+  max-height: 100%;
+  overflow: auto;
   display: grid;
   gap: 0.86rem;
   text-align: center;
   justify-items: center;
-  color: #211d30;
-  width: min(95%, 24vh);
+  width: min(95%, 24rem);
 }
 .welcome strong {
   font-size: 1.14rem;
 }
 .welcome span {
-  color: #534e66;
+  opacity: .8;
   font-size: 0.91rem;
 }
 .controls {
