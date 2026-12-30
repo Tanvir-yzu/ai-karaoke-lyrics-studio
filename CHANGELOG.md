@@ -1,3 +1,9 @@
+## 0.8.10
+
+- Add AI Motion Studio with audio, script and image workflows, editable scenes and timed audio tracks.
+- Support Native and optional HyperFrames exports, local transcription and consent-based cloud planning and narration.
+- Preserve motion assets in portable projects and validate the output frame count. See the [Windows verification report](verification/motion/REPORT.md) for limitations.
+
 ## 0.8.9
 
 - Automated patch from main at 9ff245b45efd. See the release notes for commits since v0.8.8.
