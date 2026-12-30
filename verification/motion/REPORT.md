@@ -64,4 +64,3 @@ The existing studio.mjs test refreshes sample screenshots. The motion tests plac
 - WhisperX alignment, sung and multilingual inputs, hardware-specific 1080p and 4K exports, batch creation and complex multitrack editing still need dedicated desktop runs.
 - HyperFrames timeout recovery, adversarial runtime isolation, network-disconnected operation, full dependency review and forced-exit cleanup remain unverified. Three early interrupted test runs left synthetic projects in %TEMP% under .tmptsmfHU, .tmpzBjpM0 and .tmpL8JRr6. Automatic review blocked the recursive cleanup command for the first two. The final cancellation test removed its own project.
 - Installer, signing, production resource paths, updater, accessibility and full Windows regression gates remain open. This is a development feature.
-
