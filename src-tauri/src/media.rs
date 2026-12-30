@@ -105,20 +105,23 @@ async fn prepare_media(s: State<'_, Studio>, drop_files: bool) -> R<Vec<V>> {
         "mp3", "wav", "flac", "aac", "m4a", "ogg", "mp4", "mov", "mkv", "webm", "avi", "png",
         "jpg", "jpeg", "webp",
     ];
-    let paths = if let Some(d) = smoke() {
-        vec![d.join("中文.wav"), d.join("night.mp4")]
-    } else if drop_files {
-        std::mem::take(&mut *s.dropped.lock().map_err(err)?)
-    } else {
-        rfd::AsyncFileDialog::new()
-            .add_filter("Media", EXTENSIONS)
-            .pick_files()
-            .await
-            .unwrap_or_default()
-            .into_iter()
-            .map(|p| p.path().to_owned())
-            .collect()
-    };
+    let paths =
+        if let Some(d) = smoke().filter(|_| std::env::var("STUDIO_MOTION").as_deref() == Ok("1")) {
+            vec![d.join("motion.wav")]
+        } else if let Some(d) = smoke() {
+            vec![d.join("中文.wav"), d.join("night.mp4")]
+        } else if drop_files {
+            std::mem::take(&mut *s.dropped.lock().map_err(err)?)
+        } else {
+            rfd::AsyncFileDialog::new()
+                .add_filter("Media", EXTENSIONS)
+                .pick_files()
+                .await
+                .unwrap_or_default()
+                .into_iter()
+                .map(|p| p.path().to_owned())
+                .collect()
+        };
     prepare(&s, paths, EXTENSIONS).await
 }
 pub(super) async fn prepare(s: &Studio, paths: Vec<PathBuf>, extensions: &[&str]) -> R<Vec<V>> {

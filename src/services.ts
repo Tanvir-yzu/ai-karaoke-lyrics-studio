@@ -118,6 +118,7 @@ export async function render(
   p: Project,
   progress: (label: string, stats?: FrameStats) => void,
   stop: () => boolean,
+  motionFrame?: (canvas: HTMLCanvasElement, us: number) => void,
 ) {
   const sound = p.assets.find((a) => a.id === p.audio),
     visual = p.assets.find((a) => a.id === p.visual);
@@ -238,6 +239,7 @@ export async function render(
   }
   async function draw(i: number) {
     const t = frameTime(i, p.fps);
+    if (motionFrame) return motionFrame(canvas, t);
     const main = video ? sourceFrame(video, t / S) : image;
     const seeks = videos.map(async ({ layer, source }) => {
       if (t >= layer.start && t < layer.end)
