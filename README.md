@@ -2,6 +2,8 @@
 
 <img src="public/karaflow.png" width="420" alt="KaraFlow">
 
+[Windows release dashboard](https://tanvir-yzu.github.io/ai-karaoke-lyrics-studio/) | [Download the latest stable release](https://github.com/Tanvir-yzu/ai-karaoke-lyrics-studio/releases/latest)
+
 Version 0.8.4 · Creator Studio development candidate. A Windows 11 desktop editor for synchronized multilingual videos. This is a development build. See [verification](TEST_REPORT.md) and [remaining work](IMPLEMENTATION_STATUS.md) before using it for production.
 
 ![Creator Studio running the original speech exercise](samples/studio.png)

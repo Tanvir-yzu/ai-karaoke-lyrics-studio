@@ -26,3 +26,12 @@ After the Windows job passes, a separate Ubuntu job checks that the tested commi
 Use a dedicated Ed25519 write deploy key for this repository. Put its private half only in the KF_VERSION_SSH secret of the karaflow-version environment restricted to **branch main**. The push pins the GitHub SSH host key. A normal GITHUB_TOKEN push would suppress the follow-up workflow, as explained in [GitHub's trigger documentation](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow). The key can write repository contents. The creation exemption covers all write deploy keys, so keep the list minimal and audit new keys. No deploy key may alter or delete protected release tags.
 
 Set KF_AUTO_PATCH to false before manual version changes, beta or RC work on main, or maintenance without a release. Let active runs finish or cancel them separately. Re-enable after main matches a stable tag. If the tag exists but publishing failed, rerun failed jobs for that tag. Draft visibility is retried with bounded delays. Never replace a published asset. To revoke automation remove its deploy key, environment secret and creation exemption.
+
+
+## Live release dashboard
+
+[Windows releases](https://tanvir-yzu.github.io/ai-karaoke-lyrics-studio/) is served from `main` under `/docs` on GitHub Pages. It reads public GitHub Actions and release data in the browser without a token. The progress bar counts successful stages. Build and Sign share a runner and split at the Sign and verify updater artifact step. Keep those labels in sync with `docs/dashboard.js` if the workflow changes.
+
+Select a previous run to inspect its stages. Each stage links to its job logs. The download always points to the latest stable published release, even while reviewing older runs. Visible tabs refresh active job data about every two minutes. Manual refresh checks all data. GitHub API limits can delay updates.
+
+The Release report job writes a Markdown result table, source link and links to logs and downloads. It receives no repository permissions or signing secrets.

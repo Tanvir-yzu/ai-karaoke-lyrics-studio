@@ -11,6 +11,7 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' || !startsWith(github.event.head_commit.message, 'chore(release) automatic patch v') }}
 jobs:
   windows:
+    name: Windows checks
     # The protected tag runs the complete suite on the generated commit.
     if: github.ref != 'refs/heads/main' || !startsWith(github.event.head_commit.message, 'chore(release) automatic patch v')
     runs-on: windows-2025
@@ -27,21 +28,27 @@ jobs:
       - run: npm.cmd audit --audit-level=high
       - run: npm.cmd run lint
       - run: ./node_modules/.bin/tsc.cmd --noEmit
-      - run: npm.cmd test
+      - name: Test desktop interface
+        run: npm.cmd test
       - run: node tests/update-ui.mjs
       - run: python -m ruff check ai-engine scripts/release_tools.py tests/upgrade_lab.py tests/test_release.py
-      - run: python -X utf8 -m pytest ai-engine tests
+      - name: Test AI engine and release tools
+        run: python -X utf8 -m pytest ai-engine tests
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
-      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Test Windows backend
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
       - run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
       - run: powershell.exe -NoProfile -NonInteractive -File tests/windows-signing.ps1
       - run: python scripts/stage-release.py
-      - uses: tauri-apps/tauri-action@fce9c6108b31ea247710505d3aaaa893ee6768d4
+      - name: Build test installer
+        uses: tauri-apps/tauri-action@fce9c6108b31ea247710505d3aaaa893ee6768d4
         with:
           args: --config .local/staged.json --bundles nsis -- --locked
-      - run: python -X utf8 tests/check_installer.py
+      - name: Validate test installer
+        run: python -X utf8 tests/check_installer.py
 
   version:
+    name: Prepare next patch
     needs: windows
     if: >-
       github.repository == 'Tanvir-yzu/ai-karaoke-lyrics-studio' &&

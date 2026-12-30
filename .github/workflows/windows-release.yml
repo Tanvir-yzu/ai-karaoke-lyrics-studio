@@ -1,4 +1,5 @@
 name: Windows release
+run-name: KaraFlow AI · ${{ github.ref_name }} · Windows x64
 on:
   push:
     tags: ['v*']
@@ -13,6 +14,7 @@ defaults:
     shell: powershell
 jobs:
   validate:
+    name: Validate release
     if: github.repository == 'Tanvir-yzu/ai-karaoke-lyrics-studio' && github.ref_type == 'tag' && github.ref_protected
     runs-on: windows-2025
     steps:
@@ -20,14 +22,17 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - run: |
+      - name: Verify release tag, version and source
+        run: |
           git merge-base --is-ancestor HEAD origin/main
           if ($LASTEXITCODE) { throw 'Release commit must be on main' }
           python scripts/release_tools.py --tag $env:GITHUB_REF --scan
   test:
+    name: Test
     needs: validate
     uses: ./.github/workflows/ci.yml
   sign:
+    name: Build and sign
     needs: test
     runs-on: windows-2025
     timeout-minutes: 100
@@ -66,7 +71,8 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-      - run: ./scripts/build-signed-release.ps1 -Mode $env:BUILD_MODE
+      - name: Build Windows installer
+        run: ./scripts/build-signed-release.ps1 -Mode $env:BUILD_MODE
       - name: Sign and verify updater artifact
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -75,6 +81,7 @@ jobs:
           $version=(Get-Content package.json -Raw | ConvertFrom-Json).version
           ./scripts/sign-update.ps1 -Distribution "$PWD/release-artifacts/$env:BUILD_MODE/$version/distribution"
       - id: verify
+        name: Verify signatures and checksums
         run: |
           $version=(Get-Content package.json -Raw | ConvertFrom-Json).version
           $folder="release-artifacts/$env:BUILD_MODE/$version"
@@ -89,6 +96,7 @@ jobs:
           if-no-files-found: error
           compression-level: 0
   publish:
+    name: Publish release
     needs: sign
     runs-on: windows-2025
     environment: ${{ github.event_name == 'push' && vars.KF_AUTO_PUBLISH == 'true' && 'karaflow-sign' || 'karaflow-publish' }}
@@ -110,3 +118,47 @@ jobs:
           $sums=@(Get-ChildItem release -Recurse -File -Filter SHA256SUMS.txt)
           if ($sums.Count -ne 1) { throw 'Ambiguous release' }
           python scripts/release_tools.py --tag $env:GITHUB_REF --assets $sums[0].DirectoryName --publish
+
+  summary:
+    name: Release report
+    needs: [validate, test, sign, publish]
+    if: always() && github.repository == 'Tanvir-yzu/ai-karaoke-lyrics-studio' && github.ref_type == 'tag' && github.ref_protected
+    permissions: {}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Write Windows release summary
+        shell: bash
+        env:
+          VALIDATION: ${{ needs.validate.result }}
+          TESTS: ${{ needs.test.result }}
+          SIGNING: ${{ needs.sign.result }}
+          PUBLICATION: ${{ needs.publish.result }}
+        run: |
+          set -eu
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+[.][0-9]+[.][0-9]+(-(beta|rc)[.][0-9]+)?$ ]] || exit 0
+          status() {
+            case "$1" in
+              success) echo '✅ Passed' ;;
+              failure) echo '❌ Failed' ;;
+              cancelled) echo '⛔ Cancelled' ;;
+              *) echo '➖ Skipped' ;;
+            esac
+          }
+          repo="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          {
+            echo "## KaraFlow AI · $GITHUB_REF_NAME · Windows x64"
+            echo
+            echo "| Stage | Result |"
+            echo "| --- | --- |"
+            echo "| Validate release | $(status "$VALIDATION") |"
+            echo "| Windows checks and installer test | $(status "$TESTS") |"
+            echo "| Build, sign and verify | $(status "$SIGNING") |"
+            echo "| Publish release | $(status "$PUBLICATION") |"
+            echo
+            if [[ "$PUBLICATION" == success ]]; then
+              echo "[Installer and checksums]($repo/releases/tag/$GITHUB_REF_NAME)"
+            fi
+            echo
+            echo "[Release dashboard](https://tanvir-yzu.github.io/ai-karaoke-lyrics-studio/) · [Run logs]($repo/actions/runs/$GITHUB_RUN_ID) · [Source]($repo/commit/$GITHUB_SHA)"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,114 @@
+﻿<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; connect-src https://api.github.com; object-src 'none'; base-uri 'none'"
+    />
+    <title>KaraFlow AI · Windows releases</title>
+    <link rel="icon" href="icon.png" />
+    <link rel="stylesheet" href="dashboard.css" />
+    <script defer src="dashboard.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap flex">
+        <img src="icon.png" width="36" height="36" alt="" /><strong
+          >KaraFlow AI</strong
+        ><span class="crumb">/ &nbsp; Releases</span>
+        <a
+          class="push"
+          href="https://github.com/Tanvir-yzu/ai-karaoke-lyrics-studio"
+          >GitHub ↗</a
+        >
+        <button id="theme" title="Switch theme" aria-label="Switch theme">
+          <svg viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9" />
+            <path fill="currentColor" d="M12 3a9 9 0 0 0 0 18Z" />
+          </svg>
+        </button>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="flex heading">
+        <div>
+          <h1>Windows releases</h1>
+          <div id="updated" role="status">Connecting to GitHub…</div>
+        </div>
+        <button class="push" id="refresh">
+          <svg viewBox="0 0 24 24">
+            <path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7" /></svg
+          >Refresh
+        </button>
+      </div>
+      <p id="warning" role="alert" hidden></p>
+      <section class="panel" id="pipeline" aria-label="Release progress">
+        <div class="flex">
+          <span class="kicker" id="runLabel">Release workflow</span
+          ><a
+            id="logs"
+            class="push"
+            href="https://github.com/Tanvir-yzu/ai-karaoke-lyrics-studio/actions/workflows/windows-release.yml"
+            >View logs ↗</a
+          >
+        </div>
+        <div class="flex title">
+          <h2 id="tag">Loading…</h2>
+          <span id="state"></span><strong id="elapsed" class="push"></strong>
+        </div>
+        <div id="meta"></div>
+        <ol id="steps"></ol>
+        <div class="flex">
+          <span id="detail">Waiting for workflow data</span
+          ><strong class="push" id="count"></strong>
+        </div>
+        <progress
+          id="bar"
+          value="0"
+          max="5"
+          aria-label="Release stages passed"
+        ></progress>
+      </section>
+      <div class="columns">
+        <section class="panel history">
+          <h3>Recent runs</h3>
+          <div id="runs"></div>
+          <a
+            class="all"
+            href="https://github.com/Tanvir-yzu/ai-karaoke-lyrics-studio/actions/workflows/windows-release.yml"
+            >All workflow runs ↗</a
+          >
+        </section>
+        <section class="panel stable">
+          <div class="flex kicker">
+            <span class="win" aria-hidden="true"></span>Latest stable release
+          </div>
+          <h2 id="latest">—</h2>
+          <div id="date">Windows · x64</div>
+          <a id="download" hidden
+            ><svg viewBox="0 0 24 24">
+              <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" /></svg
+            ><span>Download installer</span></a
+          >
+          <div class="flex links">
+            <a
+              href="https://github.com/Tanvir-yzu/ai-karaoke-lyrics-studio/releases/latest"
+              id="notes"
+              >Release notes ↗</a
+            ><a id="checksum" hidden>SHA-256 ↗</a>
+          </div>
+        </section>
+      </div>
+      <footer class="flex">
+        <span>Data from GitHub Actions</span
+        ><a
+          class="push"
+          href="https://github.com/Tanvir-yzu/ai-karaoke-lyrics-studio/releases"
+          >Release archive ↗</a
+        >
+      </footer>
+    </main>
+  </body>
+</html>
