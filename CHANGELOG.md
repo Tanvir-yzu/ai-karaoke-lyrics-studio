@@ -1,3 +1,9 @@
+## 0.8.3
+
+- Organize Settings into workspace, download and update sections with theme previews and a publishing shortcut.
+- Speed up video export with overlapping frame preparation and faster CPU encoding. Show progress, frame rate and estimated time remaining.
+- Ask once per translation run for all selected languages and batches. Changing providers or models requires a new approval. Each request still gets a budget check.
+
 ## 0.8.2
 
 - Show the HTDemucs model, processing device and live progress during vocal separation.

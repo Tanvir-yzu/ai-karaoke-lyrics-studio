@@ -1405,3 +1405,120 @@ header,
 [data-theme="light"] :is(button.import, .clip, .film, .tile small) {
   color: white;
 }
+.exportProgress {
+  width: min(34rem, 92vw);
+  padding: 1.65rem;
+  border-radius: 1.35rem;
+  background:
+    radial-gradient(
+      ellipse at top left,
+      color-mix(in srgb, var(--accent) 11%, transparent),
+      transparent 62%
+    ),
+    var(--panel);
+  box-shadow: 0 22px 84px #0006;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.exportProgress header,
+.exportProgress footer,
+.exportNumbers,
+.exportProgress footer span,
+.exportProgress dt {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+.exportProgress header {
+  padding: 0;
+  margin: 0;
+  background: none;
+  border: none;
+  gap: 0.9rem;
+  flex-wrap: wrap;
+}
+.exportIcon {
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-radius: 1rem;
+}
+.exportProgress strong {
+  font-size: 1.2rem;
+}
+.exportMeta,
+.exportNumbers,
+.exportProgress dt,
+.exportProgress footer {
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+.exportCodec {
+  background: var(--raised);
+  color: var(--ink);
+  font-size: 0.85rem;
+  border: 1px solid var(--stroke);
+  border-radius: 2rem;
+  padding: 0.32rem 0.7rem;
+}
+.exportNumbers {
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 1.8rem 0 0.65rem;
+}
+.exportNumbers b {
+  color: var(--ink);
+  font-size: 2.5rem;
+  letter-spacing: -0.04em;
+  line-height: 1.12;
+}
+.exportNumbers b span {
+  color: var(--accent);
+  font-size: 1.65rem;
+  margin-left: 0.12rem;
+}
+.exportTrack {
+  background: var(--stroke);
+  border-radius: 1rem;
+  height: 0.7rem;
+  overflow: hidden;
+}
+.exportTrack div {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), var(--cyan));
+  transition: width 0.25s ease-out;
+}
+.exportProgress dl {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 1.65rem 0;
+}
+.exportProgress dl div + div {
+  border-left: 1px solid var(--stroke);
+  padding-left: 1.25rem;
+}
+.exportProgress dt svg {
+  width: 1rem;
+  height: 1rem;
+}
+.exportProgress dd {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin-top: 0.35rem;
+}
+.exportProgress footer {
+  padding: 1rem 0 0;
+  justify-content: space-between;
+  border-top: 1px solid var(--stroke);
+  min-height: 3.6rem;
+}
+.exportProgress footer svg {
+  color: var(--cyan);
+}
+.exportProgress footer button {
+  color: var(--ink);
+}

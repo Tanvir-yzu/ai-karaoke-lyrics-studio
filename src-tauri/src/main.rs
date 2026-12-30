@@ -44,7 +44,7 @@ struct Studio {
     cloud_stop: tokio::sync::Notify,
     social_slot: tokio::sync::Mutex<()>,
     mix_slot: tokio::sync::Mutex<()>,
-    cloud_slot: tokio::sync::Mutex<()>,
+    cloud_slot: tokio::sync::Mutex<Option<cloud::TranslationRun>>,
     root: PathBuf,
     resources: PathBuf,
     db: Mutex<Connection>,
@@ -584,6 +584,7 @@ fn main() {
             jobs::job,
             archive::archive,
             billing::budget,
+            cloud::translation_run,
             cloud::gateway
         ])
         .run(tauri::generate_context!())

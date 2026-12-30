@@ -11,7 +11,7 @@ The Rust gateway uses chat completions with bearer authentication. The request c
 
 Remove a key using the same provider and base URL. Review History & Usage after uncertain responses. DeepSeek discovery and two short live checks succeeded on 2026-12-27. No project content was submitted.
 
-Compatible credentials now have their own namespace. Check the HTTPS domain and re-enter the key if upgrading. Discovery is a model-list request. Every paid fallback needs separate consent. Automatic retry is restricted to eligible discovery failures.
+Compatible credentials now have their own namespace. Check the HTTPS domain and re-enter the key if upgrading. Discovery is a model-list request. Approve translation once for all selected languages and batches of up to 24 lines. A fallback provider or different model needs its own approval. Approval ends when translation finishes, fails or is cancelled. Automatic retry is restricted to eligible discovery failures.
 
 ## 0.3 verification
 

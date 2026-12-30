@@ -387,7 +387,8 @@ pub async fn begin(s: State<'_, Studio>, mut config: Export) -> R<bool> {
     let token = id();
     let path = dir.join(format!("Karaoke-{token}.mp4"));
     let temp = dir.join(format!(".{token}.partial.mp4"));
-    let child = ff(&s)
+    let mut encoder = ff(&s);
+    encoder
         .args([
             "-f",
             "image2pipe",
@@ -405,14 +406,13 @@ pub async fn begin(s: State<'_, Studio>, mut config: Export) -> R<bool> {
         ])
         .arg(audio)
         .args([
-            "-map",
-            "0:v",
-            "-map",
-            "1:a",
-            "-pix_fmt",
-            "yuv420p",
-            "-c:v",
-            &c.encoder,
+            "-map", "0:v", "-map", "1:a", "-pix_fmt", "yuv420p", "-c:v", &c.encoder,
+        ]);
+    if matches!(c.encoder.as_str(), "libx264" | "libx265") {
+        encoder.args(["-preset", "veryfast"]);
+    }
+    let child = encoder
+        .args([
             "-b:v",
             &format!("{}M", c.bitrate),
             "-c:a",

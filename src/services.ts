@@ -44,7 +44,7 @@ export async function ensureModel(
   model: string,
   busy?: (note: string) => void,
 ) {
-  busy?.("Checking local model…");
+  busy?.("Checking local modelâ€¦");
   const { models } = await worker<Status>("status");
   if (models[model]) return true;
   const installed = Object.keys(models).filter((name) => models[name]);
@@ -60,7 +60,7 @@ export async function ensureModel(
     )
   )
     return false;
-  busy?.("Downloading Faster-Whisper " + model + "…");
+  busy?.("Downloading Faster-Whisper " + model + "â€¦");
   const result = await worker<Status>("download", { model });
   if (!result.models[model])
     throw Error(
@@ -88,9 +88,34 @@ function ready(media: HTMLVideoElement, event: string) {
     media.onerror = () => done(false);
   });
 }
+export type FrameStats = {
+  completed: number;
+  total: number;
+  seconds: number;
+  checking?: boolean;
+};
+
+function capture(canvas: HTMLCanvasElement) {
+  return new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(Error("Frame encoding failed"))),
+      "image/jpeg",
+      0.97,
+    ),
+  ).then((blob) => blob.arrayBuffer());
+}
+
+async function seekFrame(video: HTMLVideoElement, seconds: number) {
+  const time = seconds % video.duration;
+  if (Math.abs(video.currentTime - time) <= 0.0001) return;
+  const seek = ready(video, "seeked");
+  video.currentTime = time;
+  await seek;
+}
+
 export async function render(
   p: Project,
-  progress: (label: string) => void,
+  progress: (label: string, stats?: FrameStats) => void,
   stop: () => boolean,
 ) {
   const sound = p.assets.find((a) => a.id === p.audio),
@@ -100,7 +125,7 @@ export async function render(
   canvas.width = p.width;
   canvas.height = p.height;
   let image: HTMLImageElement | undefined, video: HTMLVideoElement | undefined;
-  if (visual && p.style.showVideo) {
+  if (visual && p.style.showVideo && !p.layers.some((l) => l.kind === "main")) {
     if (visual.kind === "image") {
       image = new Image();
       image.crossOrigin = "anonymous";
@@ -118,6 +143,7 @@ export async function render(
   for (const l of p.layers) {
     if (
       !l.visible ||
+      (l.kind === "main" && !p.style.showVideo) ||
       !["main", "image", "video", "background"].includes(l.kind)
     )
       continue;
@@ -138,7 +164,7 @@ export async function render(
       sources.set(l.id, vid);
     }
   }
-  progress("Loading caption fonts…");
+  progress("Loading caption fontsâ€¦");
   await loadFonts(p);
   const count = Math.ceil((masterDuration(p) * p.fps) / S);
   if (
@@ -157,54 +183,65 @@ export async function render(
     }))
   )
     return "";
+  const start = performance.now();
+  let lastUpdate = start;
+  const stats = (completed: number) => ({
+    completed,
+    total: count,
+    seconds: (performance.now() - start) / 1000,
+  });
+  const videos = p.layers.flatMap((layer) => {
+    const source = sources.get(layer.id);
+    return source instanceof HTMLVideoElement ? [{ layer, source }] : [];
+  });
+  // Snapshot on the drawing thread, then overlap JPEG work and seeks with
+  // the previous write. Only one write can own the FFmpeg pipe at a time.
+  const pending: Promise<void>[] = [];
+  let previous = Promise.resolve();
+  let failure: Error | undefined;
+  const depth = p.width * p.height > 3840 * 1080 ? 2 : 3;
   try {
-    const start = performance.now();
+    progress("Encoding 0 / " + count + " frames", stats(0));
     for (let i = 0; i < count; i++) {
+      if (pending.length >= depth) await pending.shift();
+      if (failure) throw failure;
       if (stop()) throw Error("Export cancelled");
       const t = frameTime(i, p.fps);
-      if (video) {
-        const time = (t / S) % video.duration;
-        if (Math.abs(video.currentTime - time) > 0.0001) {
-          const seek = ready(video, "seeked");
-          video.currentTime = time;
-          await seek;
-        }
+      const seeks = video ? [seekFrame(video, t / S)] : [];
+      for (const { layer, source } of videos) {
+        if (t >= layer.start && t < layer.end)
+          seeks.push(seekFrame(source, (t - layer.start + layer.offset) / S));
       }
-      for (const l of p.layers) {
-        const v = sources.get(l.id);
-        if (!(v instanceof HTMLVideoElement) || t < l.start || t >= l.end)
-          continue;
-        const time = ((t - l.start + l.offset) / S) % v.duration;
-        if (Math.abs(v.currentTime - time) > 0.0001) {
-          const wait = ready(v, "seeked");
-          v.currentTime = time;
-          await wait;
-        }
-      }
+      if (seeks.length) await Promise.all(seeks);
       paint(canvas, p, t, image || video, false, sources);
-      const blob = await new Promise<Blob>((res, rej) =>
-        canvas.toBlob(
-          (b) => (b ? res(b) : rej(Error("Frame encoding failed"))),
-          "image/jpeg",
-          0.97,
-        ),
-      );
-      await invoke("frame", await blob.arrayBuffer());
-      progress(
-        "Encoding " +
-          (i + 1) +
-          " / " +
-          count +
-          " frames · " +
-          Math.floor((performance.now() - start) / 1000) +
-          " s",
-      );
+      previous = Promise.all([previous, capture(canvas)])
+        .then(async ([, bytes]) => {
+          if (failure || stop()) return;
+          await invoke("frame", bytes);
+          const now = performance.now();
+          if (now - lastUpdate >= 350 || i === count - 1) {
+            lastUpdate = now;
+            progress(
+              "Encoding " + (i + 1) + " / " + count + " frames",
+              stats(i + 1),
+            );
+          }
+        })
+        .catch((error) => {
+          failure ??= error instanceof Error ? error : Error(String(error));
+        });
+      pending.push(previous);
     }
+    await previous;
+    if (failure) throw failure;
+    if (stop()) throw Error("Export cancelled");
   } catch (e) {
+    failure = e instanceof Error ? e : Error(String(e));
+    await Promise.all(pending);
     await invoke("finish", { abort: true });
     throw e;
   }
-  progress("Checking output streams…");
+  progress("Checking output streams…", { ...stats(count), checking: true });
   return (await invoke<{ path: string }>("finish", { abort: false })).path;
 }
 export async function loadFonts(p: Project) {
@@ -216,7 +253,7 @@ export async function loadFonts(p: Project) {
           l.chars.map((c) => c.pinyin).join("") +
           Object.values(l.translations).join(""),
       )
-      .join("") || "中";
+      .join("") || "ä¸­";
   await Promise.all(
     [
       p.style.font,

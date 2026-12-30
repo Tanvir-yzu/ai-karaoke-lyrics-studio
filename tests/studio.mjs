@@ -130,6 +130,27 @@ try {
   await page.getByLabel("Find command").fill("settings");
   await page.keyboard.press("Enter");
   await page.waitForSelector("h2:text('Settings')");
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings
+    .getByRole("button", { name: "Downloads", exact: true })
+    .click();
+  await settings.getByText("Download folder", { exact: true }).waitFor();
+  await settings
+    .getByRole("button", { name: "Workspace", exact: true })
+    .click();
+  const resolution = settings.getByLabel("Preview resolution");
+  const previousResolution = await resolution.inputValue();
+  await resolution.selectOption("1");
+  await settings.getByRole("button", { name: "Updates", exact: true }).click();
+  await settings.getByLabel("Update channel").waitFor();
+  await settings
+    .getByRole("button", { name: "Workspace", exact: true })
+    .click();
+  assert.equal(await resolution.inputValue(), "1");
+  await resolution.selectOption(previousResolution);
+  await page.keyboard.press("Escape");
+  await page.getByLabel("Application Updates").click();
+  await settings.getByLabel("Update channel").waitFor();
   await page.keyboard.press("Escape");
   await page.getByLabel("Resize library").press("ArrowRight");
   await page.getByLabel("Navigation language").selectOption("bn");

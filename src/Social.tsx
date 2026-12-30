@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
-import { Check, Clipboard, Link2, X } from "lucide-react";
+import { Check, Clipboard, Link2, X, FolderOpen, Package } from "lucide-react";
 import { Button as B } from "./components/ui/button";
 import {
   defaults,
@@ -190,32 +190,53 @@ export function DownloaderSettings() {
     }
   }
   return (
-    <div className="stack card">
-      <h3>Downloader</h3>
-      {info && (
-        <>
-          <p>
-            yt-dlp {info.version} / FFmpeg {info.ffmpeg}
-          </p>
-          <small>
-            Facebook, Instagram, YouTube and direct HTTPS adapters installed.
-            Availability depends on each site.
-          </small>
-          <small>{info.folder}</small>
-        </>
-      )}
-      <div className="row flex-wrap">
-        {Object.entries({
-          folder: "Choose folder",
-          reset: "Default folder",
-          check: "Check updates",
-          update: "Install verified 2026.12.12",
-        }).map(([op, label]) => (
-          <B key={op} disabled={working} onClick={() => action(op)}>
-            {label}
+    <div className="stack downloadPreferences">
+      <section className="stack card">
+        <h3>
+          <FolderOpen />
+          Download folder
+        </h3>
+        <small>Choose where to save media imported from a link.</small>
+        {info?.folder && <div className="downloadPath">{info.folder}</div>}
+        <div className="row">
+          <B disabled={working} onClick={() => action("folder")}>
+            Choose folder
           </B>
-        ))}
-      </div>
+          <B disabled={working} onClick={() => action("reset")}>
+            Default folder
+          </B>
+        </div>
+      </section>
+      <section className="stack card">
+        <h3>
+          <Package />
+          Downloader tools
+        </h3>
+        {info && (
+          <>
+            <div className="row">
+              <strong>yt-dlp</strong>
+              <span>{info.version}</span>
+            </div>
+            <div className="row">
+              <strong>FFmpeg</strong>
+              <span>{info.ffmpeg}</span>
+            </div>
+            <small>
+              Supports Facebook, Instagram, YouTube and direct HTTPS links.
+              Availability depends on each site.
+            </small>
+          </>
+        )}
+        <div className="row">
+          <B disabled={working} onClick={() => action("check")}>
+            Check updates
+          </B>
+          <B disabled={working} onClick={() => action("update")}>
+            Install verified 2026.12.12
+          </B>
+        </div>
+      </section>
       <small role="status">{working ? "Working..." : note}</small>
     </div>
   );

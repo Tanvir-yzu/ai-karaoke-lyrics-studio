@@ -1,3 +1,5 @@
+import { Settings, type SettingsPage } from "./Settings";
+import { ExportProgress, type ExportStatus } from "./ExportProgress";
 import { Quality as ExportCenter } from "./Quality";
 import { Rail, Palette, Splitter, StatusBar, useLayout } from "./Shell";
 import { ModelPage } from "./ModelPage";
@@ -9,13 +11,7 @@ import { SoftwareSecurity } from "./SoftwareSecurity";
 import { AudioEditor } from "./AudioEditor";
 import { masterFor } from "./effects";
 import { Transfers } from "./Transfers";
-import {
-  Importer,
-  DownloaderSettings,
-  insertion,
-  transferText,
-  type Plan,
-} from "./Social";
+import { Importer, insertion, transferText, type Plan } from "./Social";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
@@ -55,6 +51,7 @@ import "@fontsource/noto-sans-sc/700.css";
 import "@fontsource/noto-sans-bengali/400.css";
 import "@fontsource/noto-sans-arabic/400.css";
 import "./style.css";
+import "./settings.css";
 import { Publisher, routes, useReminders } from "./Publisher";
 
 import { Button as B } from "./components/ui/button";
@@ -124,6 +121,12 @@ function separationNote(event: SeparationEvent) {
 }
 
 function Studio() {
+  const [settingsPage, setSettingsPage] = useState<SettingsPage>("Workspace");
+  const [exportStatus, setExportStatus] = useState<ExportStatus>();
+  function cancelJob() {
+    cancel.current = true;
+    stopJob().catch(fail);
+  }
   const [separation, setSeparation] = useState<SeparationEvent>();
   const layout = useLayout();
   const { p, edit, load } = useStudio();
@@ -224,6 +227,7 @@ function Studio() {
       .catch(fail)
       .finally(() => {
         pipeline();
+        setExportStatus(undefined);
         Busy("");
       });
   }
@@ -275,6 +279,7 @@ function Studio() {
     });
   }
   function open(name: string) {
+    if (name === "Settings") setSettingsPage("Workspace");
     if (name === "Social Media Publisher") {
       Start(undefined);
       audio.current?.pause();
@@ -622,14 +627,7 @@ function Studio() {
       return;
     }
     if (plan.transcribe || plan.separate) {
-      const autoTranslate =
-        plan.transcribe &&
-        plan.translate &&
-        confirm(
-          "Send the new lyrics to " +
-            next.provider +
-            " for paid translation? Provider charges may apply.",
-        );
+      const autoTranslate = plan.transcribe && plan.translate;
       await processProject(
         plan.transcribe ? "auto" : "separate",
         false,
@@ -832,6 +830,7 @@ function Studio() {
     }
     if (op === "translate" || (op === "auto" && p.autoTranslate)) {
       if (!p.targets.length) throw Error("Choose a target language");
+      const batches = [];
       for (const target of p.targets) {
         if (cancel.current) return;
         const existing = rows.filter(
@@ -852,9 +851,24 @@ function Studio() {
           )
           .map(({ id, text }) => ({ id, text }));
         for (let start = 0; start < pending.length; start += 24) {
-          const data = pending.slice(start, start + 24);
+          batches.push({
+            target,
+            start,
+            total: pending.length,
+            rows: pending.slice(start, start + 24),
+            project: p.id,
+            style: p.mode,
+          });
+        }
+        if (!pending.length)
+          Msg("No eligible untranslated lines for " + target);
+      }
+      if (!batches.length || cancel.current) return;
+      const token = await invoke<string>("translation_run", { plan: batches });
+      try {
+        for (const batch of batches) {
           if (cancel.current) return;
-
+          const { target, start, total, rows: data } = batch;
           Busy(
             "Translating into " +
               target +
@@ -863,13 +877,14 @@ function Studio() {
               "–" +
               (start + data.length) +
               " / " +
-              pending.length,
+              total,
           );
           const send = (provider: string) =>
             gateway<{ id: string; translation: string }[]>("translate", {
               ...config(provider),
-              project: p.id,
-              style: p.mode,
+              run: token,
+              project: batch.project,
+              style: batch.style,
               target,
               rows: data,
             });
@@ -881,15 +896,6 @@ function Studio() {
               cancel.current ||
               !/Rate limited|Provider HTTP 50[234]|Authentication or permission/.test(
                 String(e),
-              )
-            )
-              throw e;
-            if (
-              !confirm(
-                String(e) +
-                  "\nUse " +
-                  next +
-                  " for this target? A separate request may be billed.",
               )
             )
               throw e;
@@ -910,8 +916,8 @@ function Studio() {
           edit({ lines: rows });
           await persist(useStudio.getState().p);
         }
-        if (!pending.length)
-          Msg("No eligible untranslated lines for " + target);
+      } finally {
+        await invoke("translation_run", { finish: token });
       }
     }
   }
@@ -927,7 +933,10 @@ function Studio() {
         Busy("");
       }
     },
-    () => Open("Settings"),
+    () => {
+      setSettingsPage("Updates");
+      Open("Settings");
+    },
   );
   function exportVideo() {
     audio.current?.pause();
@@ -946,10 +955,23 @@ function Studio() {
           async () => {
             const path = await render(
               item,
-              (label) =>
-                Busy(paths.length + 1 + "/" + items.length + " · " + label),
+              (label, stats) => {
+                Busy(paths.length + 1 + "/" + items.length + " ? " + label);
+                setExportStatus(
+                  stats && {
+                    ...stats,
+                    output: paths.length + 1,
+                    outputs: items.length,
+                    width: item.width,
+                    height: item.height,
+                    fps: item.fps,
+                    encoder: item.encoder,
+                  },
+                );
+              },
               () => cancel.current,
             );
+            setExportStatus(undefined);
             if (!path) throw Error("Export cancelled");
             return path;
           },
@@ -1310,62 +1332,30 @@ function Studio() {
       );
     if (modal === "Settings")
       return (
-        <div className="stack">
-          {updater.panel}
-          <B
-            onClick={() => {
-              Start({ path: "", route: "Settings" });
-              Open("Social Media Publisher");
-            }}
-          >
-            Social Publishing Settings
-          </B>
-          <DownloaderSettings />
-          <label className="row">
-            <input
-              type="checkbox"
-              checked={autoSave}
-              onChange={() => {
-                localStorage.autosave = autoSave ? "off" : "on";
-                AutoSave(!autoSave);
-              }}
-            />
-            Autosave changes
-          </label>
-          <label className="row">
-            Preview safe area (approximate)
-            <select
-              value={safe}
-              onChange={(e) => {
-                localStorage.safeGuide = e.target.value;
-                Safe(e.target.value);
-              }}
-            >
-              <option value="">Off</option>
-              <option>General</option>
-              <option>Shorts</option>
-              <option>Reels</option>
-            </select>
-          </label>
-          <label>
-            Preview resolution
-            <select value={quality} onChange={(e) => Quality(+e.target.value)}>
-              {[0.35, 0.65, 1].map((n) => (
-                <option key={n} value={n}>
-                  {n * 100}%
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="row">
-            <input
-              type="checkbox"
-              checked={loop}
-              onChange={() => Loop(!loop)}
-            />
-            Loop selected lyric
-          </label>
-        </div>
+        <Settings
+          page={settingsPage}
+          change={setSettingsPage}
+          layout={layout}
+          updates={updater.panel}
+          publishing={() => {
+            Start({ path: "", route: "Settings" });
+            Open("Social Media Publisher");
+          }}
+          autosave={autoSave}
+          toggleSave={() => {
+            localStorage.autosave = autoSave ? "off" : "on";
+            AutoSave(!autoSave);
+          }}
+          safe={safe}
+          setSafe={(value) => {
+            localStorage.safeGuide = value;
+            Safe(value);
+          }}
+          quality={quality}
+          setQuality={Quality}
+          loop={loop}
+          toggleLoop={() => Loop(!loop)}
+        />
       );
     if (modal === "Help")
       return (
@@ -1758,6 +1748,7 @@ function Studio() {
             tabIndex={-1}
             className={
               "panel modal" +
+              (modal === "Settings" ? " settingsModal" : "") +
               (modal === "AI Sync Doctor" ? " wide" : "") +
               (modal === "Social Media Publisher" ? " publisher-modal" : "")
             }
@@ -1774,72 +1765,62 @@ function Studio() {
       )}
       {busy && (
         <div className="veil">
-          <div className="panel row busy">
-            <LoaderCircle className="animate-spin" />
-            {busy.includes("Encoding ") && (
-              <progress
-                aria-label="Render progress"
-                value={Number(busy.match(/Encoding (\d+)/)?.[1] || 0)}
-                max={Number(busy.match(/(\d+) frames/)?.[1] || 1)}
-              />
-            )}
-            {separation ? (
-              <div className="separationStatus" role="status">
-                <strong>
-                  {separation.separation === "vocals" ||
-                  separation.separation === "instrumental"
-                    ? separationLabels[separation.separation]
-                    : "Separating vocals"}
-                </strong>
-                <small>
-                  HTDemucs · 955717e8 ·{" "}
-                  {p.device === "cuda" ? "NVIDIA GPU (CUDA)" : "CPU"}
-                </small>
-                {"completed" in separation ? (
-                  <>
-                    <progress
-                      aria-label="Audio chunks processed"
-                      value={separation.completed}
-                      max={separation.total}
-                    />
-                    <div className="flex justify-between gap-3">
-                      <span>
-                        {separation.completed} of {separation.total} audio
-                        chunks processed
-                      </span>
-                      <strong>
-                        {Math.floor(
-                          (100 * separation.completed) / separation.total,
-                        )}
-                        %
-                      </strong>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <progress aria-label="Vocal separation" />
-                    <span>{separationNote(separation)}</span>
-                  </>
-                )}
-              </div>
-            ) : (
-              busy
-            )}
-            {!busy.startsWith("Installing") &&
-              !busy.startsWith("Testing") &&
-              !busy.startsWith("Preparing") &&
-              !busy.startsWith("Checking") &&
-              !busy.startsWith("Opening") && (
-                <B
-                  onClick={() => {
-                    cancel.current = true;
-                    stopJob().catch(fail);
-                  }}
-                >
-                  Cancel
-                </B>
+          {exportStatus ? (
+            <ExportProgress status={exportStatus} cancel={cancelJob} />
+          ) : (
+            <div className="panel row busy">
+              <LoaderCircle className="animate-spin" />
+              {separation ? (
+                <div className="separationStatus" role="status">
+                  <strong>
+                    {separation.separation === "vocals" ||
+                    separation.separation === "instrumental"
+                      ? separationLabels[separation.separation]
+                      : "Separating vocals"}
+                  </strong>
+                  <small>
+                    HTDemucs · 955717e8 ·{" "}
+                    {p.device === "cuda" ? "NVIDIA GPU (CUDA)" : "CPU"}
+                  </small>
+                  {"completed" in separation ? (
+                    <>
+                      <progress
+                        aria-label="Audio chunks processed"
+                        value={separation.completed}
+                        max={separation.total}
+                      />
+                      <div className="flex justify-between gap-3">
+                        <span>
+                          {separation.completed} of {separation.total} audio
+                          chunks processed
+                        </span>
+                        <strong>
+                          {Math.floor(
+                            (100 * separation.completed) / separation.total,
+                          )}
+                          %
+                        </strong>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <progress aria-label="Vocal separation" />
+                      <span>{separationNote(separation)}</span>
+                    </>
+                  )}
+                </div>
+              ) : (
+                busy
               )}
-          </div>
+              {!busy.startsWith("Installing") &&
+                !busy.startsWith("Testing") &&
+                !busy.startsWith("Preparing") &&
+                !busy.startsWith("Checking") &&
+                !busy.startsWith("Opening") && (
+                  <B onClick={cancelJob}>Cancel</B>
+                )}
+            </div>
+          )}
         </div>
       )}
       {msg && (

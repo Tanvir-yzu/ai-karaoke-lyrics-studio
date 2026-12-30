@@ -3,6 +3,7 @@ use reqwest::{
     multipart::{Form, Part},
     Url,
 };
+use std::collections::HashSet;
 fn endpoint(p: &V) -> R<String> {
     let raw = match p["provider"].as_str() {
         Some("DeepSeek") => "https://api.deepseek.com",
@@ -98,6 +99,78 @@ fn validate(rows: &V, reply: &str, target: &V) -> R<V> {
     }
     Ok(V::Array(values.iter().map(|b|json!({"id":b["id"],"text":b["text"],"language":b["language"],"translation":b["translation"]})).collect()))
 }
+pub struct TranslationRun {
+    token: String,
+    batches: HashSet<String>,
+    targets: Vec<String>,
+    approvals: HashSet<String>,
+    attempted: HashSet<(String, String)>,
+}
+
+fn batch_key(p: &V) -> String {
+    hash(json!([p["project"], p["style"], p["target"], p["rows"]]).to_string())
+}
+
+impl TranslationRun {
+    fn new(plan: Vec<V>) -> R<Self> {
+        let mut batches = HashSet::new();
+        let mut targets = Vec::new();
+        for batch in plan {
+            let target = batch["target"]
+                .as_str()
+                .filter(|t| !t.is_empty() && t.len() <= 80 && !t.chars().any(char::is_control))
+                .ok_or("Invalid target")?;
+            if !batch["rows"]
+                .as_array()
+                .is_some_and(|rows| (1..=24).contains(&rows.len()))
+                || !batches.insert(batch_key(&batch))
+            {
+                return Err("Invalid translation batch".into());
+            }
+            if !targets.iter().any(|t| t == target) {
+                targets.push(target.to_owned());
+            }
+        }
+        Ok(Self {
+            token: id(),
+            batches,
+            targets,
+            approvals: HashSet::new(),
+            attempted: HashSet::new(),
+        })
+    }
+
+    fn needs_approval(&mut self, p: &V, destination: &str) -> R<bool> {
+        let batch = batch_key(p);
+        if p["run"] != self.token
+            || !self.batches.contains(&batch)
+            || !self.attempted.insert((destination.to_owned(), batch))
+        {
+            return Err("Translation batch is outside the current run".into());
+        }
+        Ok(!self.approvals.contains(destination))
+    }
+}
+
+#[tauri::command]
+pub async fn translation_run(
+    s: State<'_, Studio>,
+    plan: Option<Vec<V>>,
+    finish: Option<String>,
+) -> R<String> {
+    let mut slot = s.cloud_slot.lock().await;
+    if let Some(token) = finish {
+        if slot.as_ref().is_some_and(|run| run.token == token) {
+            *slot = None;
+        }
+        return Ok(String::new());
+    }
+    let run = TranslationRun::new(plan.ok_or("Missing translation plan")?)?;
+    let token = run.token.clone();
+    *slot = Some(run);
+    Ok(token)
+}
+
 #[tauri::command]
 pub async fn gateway(s: State<'_, Studio>, action: String, p: V, secret: Option<String>) -> R<V> {
     let _operation = crate::updates::operation()?;
@@ -143,7 +216,7 @@ pub async fn gateway(s: State<'_, Studio>, action: String, p: V, secret: Option<
     let key = entry
         .get_password()
         .map_err(|_| "Save credentials in API Management")?;
-    let _slot = s
+    let mut slot = s
         .cloud_slot
         .try_lock()
         .map_err(|_| "A provider request is already in progress")?;
@@ -165,6 +238,12 @@ pub async fn gateway(s: State<'_, Studio>, action: String, p: V, secret: Option<
         return Err("Invalid cloud request".into());
     }
     let mut semantic = p.clone();
+    if action == "translate" {
+        semantic
+            .as_object_mut()
+            .ok_or("Invalid request")?
+            .remove("run");
+    }
     semantic
         .as_object_mut()
         .ok_or("Invalid request")?
@@ -240,16 +319,45 @@ pub async fn gateway(s: State<'_, Studio>, action: String, p: V, secret: Option<
             policy.charge(provider, model, &V::Null, seconds),
         )?
     };
-    let consent = rfd::AsyncMessageDialog::new()
-        .set_title("Confirm cloud access")
-        .set_description(format!(
-            "Send {label} to {base} ({model})? Provider charges may apply. {estimate}"
-        ))
-        .set_buttons(rfd::MessageButtons::YesNo)
-        .show()
-        .await;
-    if consent != rfd::MessageDialogResult::Yes {
-        return Err("Upload cancelled".into());
+    let destination = hash(json!([provider, base, model]).to_string());
+    let mut ask = true;
+    let mut scope = String::new();
+    if action == "translate" && p["run"].is_string() {
+        let run = slot.as_mut().ok_or("Translation run ended")?;
+        ask = run.needs_approval(&p, &destination)?;
+        let count = run.batches.len();
+        let requests = if count == 1 {
+            "1 request".to_string()
+        } else {
+            format!("up to {count} requests")
+        };
+        let change = if run.approvals.is_empty() {
+            ""
+        } else {
+            "Switch to another provider or model? Additional charges may apply.\n\n"
+        };
+        scope = format!(
+            "{change}Allow all batches for {} in this translation only ({requests}).\n\n",
+            run.targets.join(", ")
+        );
+    }
+    if ask {
+        let consent = rfd::AsyncMessageDialog::new()
+            .set_title("Confirm cloud access")
+            .set_description(format!(
+                "{scope}Send {label} to {base} ({model})? Provider charges may apply. {estimate}"
+            ))
+            .set_buttons(rfd::MessageButtons::YesNo)
+            .show()
+            .await;
+        if consent != rfd::MessageDialogResult::Yes {
+            return Err("Upload cancelled".into());
+        }
+        if action == "translate" && p["run"].is_string() {
+            if let Some(run) = slot.as_mut() {
+                run.approvals.insert(destination);
+            }
+        }
     }
     if matches!(action.as_str(), "translate" | "audio") {
         s.db.lock().map_err(err)?.execute("UPDATE jobs SET state='running', updated=unixepoch() WHERE state='waiting' AND kind=?",[&action]).map_err(err)?;
@@ -311,6 +419,38 @@ pub async fn gateway(s: State<'_, Studio>, action: String, p: V, secret: Option<
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn consent_covers_only_planned_batches_for_one_destination_and_run() {
+        let batch = |target: &str, line: &str| {
+            json!({
+                "project": "project", "style": "Natural", "target": target,
+                "rows": [{"id":line, "text":"Test"}]
+            })
+        };
+        let plan = vec![
+            batch("English", "1"),
+            batch("English", "2"),
+            batch("French", "1"),
+        ];
+        let mut run = TranslationRun::new(plan.clone()).unwrap();
+        let mut requests = plan.clone();
+        for p in &mut requests {
+            p["run"] = json!(run.token);
+        }
+        assert!(run.needs_approval(&requests[0], "DeepSeek").unwrap());
+        run.approvals.insert("DeepSeek".into());
+        assert!(!run.needs_approval(&requests[1], "DeepSeek").unwrap());
+        assert!(!run.needs_approval(&requests[2], "DeepSeek").unwrap());
+        assert!(run.needs_approval(&requests[2], "other model").unwrap());
+        assert!(run.needs_approval(&requests[0], "DeepSeek").is_err());
+        let mut changed = requests[0].clone();
+        changed["rows"][0]["text"] = json!("Different text");
+        assert!(run.needs_approval(&changed, "DeepSeek").is_err());
+        let mut next = TranslationRun::new(plan).unwrap();
+        assert!(next.needs_approval(&requests[0], "DeepSeek").is_err());
+        requests[0]["run"] = json!(next.token);
+        assert!(next.needs_approval(&requests[0], "DeepSeek").unwrap());
+    }
     #[test]
     fn endpoints() {
         assert!(endpoint(&json!({"provider":"Compatible","base":"http://localhost"})).is_err());

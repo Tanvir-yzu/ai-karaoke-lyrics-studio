@@ -1,0 +1,301 @@
+﻿.modal.settingsModal {
+  width: min(64rem, 94vw);
+  height: min(48rem, 89vh);
+  max-height: 89vh;
+  padding: 0;
+  border-radius: 1.4rem;
+  box-shadow: 0 24px 100px #0006;
+  display: flex;
+  flex-direction: column;
+  color: var(--ink);
+}
+.modal.settingsModal > .row:first-child {
+  margin: 0;
+  padding: 1.15rem 1.6rem;
+  border-bottom: 1px solid var(--stroke);
+}
+.settingsModal > .row button {
+  padding: 0.35rem;
+  border-radius: 0.6rem;
+  color: var(--muted);
+}
+.settingsModal > .row button:hover {
+  background: var(--raised);
+}
+.settingsBody {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+.settingsMenu {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 1.35rem 1rem;
+  background: color-mix(in srgb, var(--bg) 48%, var(--panel));
+  border-right: 1px solid var(--stroke);
+}
+.settingsMenu button {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.85rem 1rem;
+  border-radius: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.settingsMenu button:hover {
+  background: var(--raised);
+}
+.settingsModal .settingsMenu button[aria-current] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+.settingsMenu button svg:not(:first-child) {
+  margin-left: auto;
+  width: 1rem;
+}
+.settingsMenu small {
+  margin: auto 0 0 1rem;
+}
+.settingsContent {
+  overflow: auto;
+  padding: 1.55rem 2rem;
+  scrollbar-gutter: stable;
+}
+.settingsContent h3 {
+  font-size: 1.15rem;
+  color: var(--ink);
+  margin: 0 0 0.85rem;
+}
+.settingsBody small {
+  color: var(--muted);
+  font-weight: 400;
+  line-height: 1.45;
+}
+.themeOptions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.settingsModal .themeChoice {
+  border: 1px solid var(--stroke);
+  padding: 0.45rem;
+  border-radius: 1rem;
+  background: var(--panel);
+  color: var(--ink);
+}
+.settingsModal .themeChoice[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, var(--panel));
+}
+.themeSample {
+  --surface: #25334a;
+  --bar: #51637f;
+  display: grid;
+  grid-template-columns: 15% 1fr 22%;
+  gap: 0.4rem;
+  height: 5.3rem;
+  border-radius: 0.65rem;
+  background: #101728;
+  padding: 0.55rem;
+}
+.day .themeSample {
+  background: #e3eaf6;
+  --surface: white;
+  --bar: #bccce2;
+}
+.themeSample > span {
+  border-radius: 0.3rem;
+  background-color: var(--surface);
+}
+.themeSample .sampleRail,
+.themeSample .sampleTools {
+  background-image: repeating-linear-gradient(
+    var(--bar) 0 0.25rem,
+    transparent 0.25rem 0.8rem
+  );
+  background-clip: content-box, padding-box;
+  background-origin: content-box;
+  padding: 0.65rem 0.45rem;
+}
+.themeSample .sampleCanvas {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.23rem;
+  background: linear-gradient(120deg, #513693, #15687a);
+}
+.day .sampleCanvas {
+  background: linear-gradient(120deg, #c3aaff, #96e3ed);
+}
+.sampleCanvas i {
+  width: 0.22rem;
+  border-radius: 1rem;
+  background: #e7e4ff;
+}
+.day .sampleCanvas i {
+  background: #5341a6;
+}
+.themeCaption {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0.45rem 0.15rem;
+  font-weight: 600;
+}
+.themeCaption svg:not(:first-child) {
+  margin-left: auto;
+  color: var(--accent);
+}
+.preferenceGroup,
+.settingsContent .card,
+.settingsContent .updateCard {
+  border-radius: 1rem;
+  border: 1px solid var(--stroke);
+  background: color-mix(in srgb, var(--raised) 40%, var(--panel));
+  box-shadow: none;
+  width: 100%;
+}
+.preferenceGroup + h3 {
+  margin-top: 1.55rem;
+}
+.preferenceGroup label,
+.settingsContent .updateCard.stack label {
+  display: flex;
+  gap: 0.85rem;
+  align-items: center;
+  min-height: 3.8rem;
+  padding: 0.78rem 1.1rem;
+  font-weight: 600;
+}
+.preferenceGroup label + label {
+  border-top: 1px solid var(--stroke);
+}
+.preferenceGroup label svg {
+  color: var(--accent);
+  flex: none;
+}
+.preferenceGroup label > span {
+  flex: 1;
+}
+.preferenceGroup small {
+  margin-top: 0.15rem;
+}
+.settingsContent select {
+  width: auto;
+  min-width: 8.7rem;
+  background: var(--panel);
+  color: var(--ink);
+  border-color: var(--stroke);
+}
+.settingsModal .settingsContent input[type="checkbox"] {
+  appearance: none;
+  width: 2.8rem;
+  height: 1.58rem;
+  border-radius: 2rem;
+  flex: none;
+  background: #69788e;
+  padding: 0.21rem;
+  transition: background 0.16s;
+}
+.settingsModal .settingsContent input[type="checkbox"]:checked {
+  background: #8053e7;
+}
+.settingsModal .settingsContent input[type="checkbox"]::before {
+  content: "";
+  display: block;
+  width: 1.16rem;
+  height: 1.16rem;
+  background: #fff;
+  box-shadow: 0 1px 3px #0004;
+  border-radius: 50%;
+  transition: transform 0.16s;
+}
+.settingsModal .settingsContent input[type="checkbox"]:checked::before {
+  transform: translateX(1.22rem);
+}
+.settingsContent .updateCard,
+.settingsContent .card {
+  padding: 1.35rem;
+}
+.settingsContent .updateCard.stack label {
+  padding: 0;
+  min-height: 2rem;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+}
+.settingsContent .updateCard button,
+.settingsContent .card button {
+  background: var(--raised);
+  color: var(--ink);
+  border: 1px solid var(--stroke);
+  padding: 0.58rem 0.9rem;
+  border-radius: 0.65rem;
+  white-space: normal;
+  font-weight: 600;
+}
+.settingsContent .row {
+  flex-wrap: wrap;
+}
+.settingsContent .updateCard summary {
+  color: var(--cyan);
+}
+.settingsContent button:hover {
+  border-color: var(--accent);
+}
+@media (max-width: 720px) {
+  .settingsBody {
+    grid-template-columns: 100%;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .settingsMenu {
+    flex-direction: row;
+    overflow: auto;
+    padding: 0.5rem;
+    border: 0;
+  }
+  .settingsMenu small {
+    display: none;
+  }
+  .settingsMenu button {
+    padding: 0.55rem;
+  }
+  .settingsContent {
+    padding: 1rem;
+  }
+  .preferenceGroup label {
+    flex-wrap: wrap;
+  }
+  .preferenceGroup label > span {
+    min-width: 9rem;
+  }
+}
+.downloadPreferences h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin: 0;
+}
+.downloadPreferences h3 svg {
+  color: var(--accent);
+}
+.downloadPreferences .row span {
+  color: var(--muted);
+  margin-left: auto;
+}
+.downloadPath {
+  font-size: 0.94rem;
+  background: var(--bg);
+  border-radius: 0.6rem;
+  padding: 0.8rem;
+  overflow-wrap: anywhere;
+}
+.settingsContent .updateCard .row:first-of-type button:first-child,
+.settingsContent .downloadPreferences section:first-child button:first-child {
+  color: white;
+  background: #7041ce;
+}
