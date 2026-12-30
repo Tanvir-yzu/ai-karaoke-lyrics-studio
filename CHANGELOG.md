@@ -1,3 +1,8 @@
+## 0.8.2
+
+- Show the HTDemucs model, processing device and live progress during vocal separation.
+- Display completed audio chunks and percentage, with separate messages for model loading and saving each output file.
+
 ## 0.8.1
 
 - Show PyTorch, torchaudio and safetensors in AI Model Manager and keep the optional package repair action available.

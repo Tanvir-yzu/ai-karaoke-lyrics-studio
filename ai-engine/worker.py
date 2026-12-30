@@ -608,6 +608,37 @@ def torch_gpu():
     return torch
 
 
+class SeparationPool:
+    """Count the chunks Demucs queues before resolving its lazy futures."""
+
+    def __init__(self, pool, report):
+        self.pool = pool
+        self.report = report
+        self.total = self.completed = 0
+
+    def submit(self, fn, *args, **kwargs):
+        self.total += 1
+
+        def run():
+            if not self.completed:
+                self.progress()
+            result = fn(*args, **kwargs)
+            self.completed += 1
+            self.progress()
+            return result
+
+        return self.pool.submit(run)
+
+    def progress(self, phase="processing"):
+        self.report(
+            {
+                "separation": phase,
+                "completed": self.completed,
+                "total": self.total,
+            }
+        )
+
+
 def execute(cmd, p, report):
     if cmd == "test_alignment_cuda":
         torch = torch_gpu()
@@ -794,15 +825,18 @@ def execute(cmd, p, report):
         import torch
         from demucs.apply import apply_model
         from demucs.htdemucs import HTDemucs
+        from demucs.utils import DummyPoolExecutor
         from huggingface_hub import hf_hub_download
         from scipy.io import wavfile
 
+        report({"separation": "weights"})
         weights = hub_request(
             hf_hub_download,
             "adefossez/HTDemucs",
             "955717e8.safetensors",
             revision="bf35a81b663819a8255c8fefee17f9d812b786b5",
         )
+        report({"separation": "loading"})
         if (
             digest(weights)
             != "d9fa14133cfcc034a6758923bb3a8ca9f8dfd0b582134643bbf83f72c17576dd"
@@ -817,16 +851,22 @@ def execute(cmd, p, report):
         rate, x = wavfile.read(audio)
         mix = torch.tensor(x.T, dtype=torch.float32) / 32768
         mean, std = mix.mean(0).mean(), mix.mean(0).std().clamp_min(1e-6)
+        pool = SeparationPool(DummyPoolExecutor(), report)
         with torch.no_grad():
             stems = (
                 apply_model(
-                    net, ((mix - mean) / std)[None], device=p["device"], shifts=0
+                    net,
+                    ((mix - mean) / std)[None],
+                    device=p["device"],
+                    shifts=0,
+                    pool=pool,
                 )[0]
                 * std
                 + mean
             )
         voice = stems[net.sources.index("vocals")].cpu()
         for name, signal in [("vocals", voice), ("instrumental", mix - voice)]:
+            pool.progress(name)
             wavfile.write(
                 Path(audio).with_name(name + ".wav"),
                 rate,

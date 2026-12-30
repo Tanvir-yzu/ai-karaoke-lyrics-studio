@@ -11,6 +11,23 @@ sys.path.insert(0, str(ENGINE))
 import worker as w
 
 
+def test_separation_reports_only_completed_chunks():
+    events = []
+    lazy = Mock()
+    lazy.submit.side_effect = lambda run: run
+    pool = w.SeparationPool(lazy, events.append)
+    first = pool.submit(int, "42")
+    second = pool.submit(int, "invalid")
+    assert events == []
+    assert first() == 42
+    with pytest.raises(ValueError):
+        second()
+    assert events == [
+        {"separation": "processing", "completed": 0, "total": 2},
+        {"separation": "processing", "completed": 1, "total": 2},
+    ]
+
+
 def test_hub_retries_wrapped_ssl_eof(monkeypatch):
     sleep = Mock()
     monkeypatch.setattr(w.time, "sleep", sleep)

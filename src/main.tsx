@@ -101,7 +101,30 @@ const win = getCurrentWindow();
 const save = (p: Project) => project("save", p);
 type Recent = { id: string; name: string; updated: number };
 type Log = { kind: string; detail: Record<string, unknown>; created: number };
+const separationLabels = {
+  starting: "Starting audio engine…",
+  weights: "Checking model files and downloading if needed…",
+  loading: "Verifying and loading model…",
+  processing: "Processing audio",
+  vocals: "Saving vocals.wav…",
+  instrumental: "Saving instrumental.wav…",
+};
+type SeparationEvent =
+  | {
+      separation: "processing" | "vocals" | "instrumental";
+      completed: number;
+      total: number;
+    }
+  | { separation: "starting" | "weights" | "loading" };
+
+function separationNote(event: SeparationEvent) {
+  return event.separation === "processing"
+    ? event.completed + " of " + event.total + " audio chunks processed"
+    : separationLabels[event.separation];
+}
+
 function Studio() {
+  const [separation, setSeparation] = useState<SeparationEvent>();
   const layout = useLayout();
   const { p, edit, load } = useStudio();
   const [tab, Tab] = useState("Translation"),
@@ -281,23 +304,31 @@ function Studio() {
   }
   useEffect(() => {
     ready.current = true;
-    const progress = listen<Record<string, number>>(
-      "progress",
-      ({ payload: x }) =>
-        Busy((old) =>
-          !old
-            ? ""
-            : x.files
-              ? "Checked files " + x.files + " / " + x.total
-              : x.line
-                ? "Aligning line " + x.line + " / " + x.total
-                : "Transcribed " +
-                  x.seconds.toFixed(1) +
-                  " / " +
-                  x.duration.toFixed(1) +
-                  " s",
-        ),
-    );
+    const progress = listen<
+      | SeparationEvent
+      | { files: number; total: number }
+      | { line: number; total: number }
+      | { seconds: number; duration: number }
+    >("progress", ({ payload: x }) => {
+      if ("separation" in x) {
+        setSeparation((current) => current && x);
+        reportJob("HTDemucs · " + separationNote(x));
+        return;
+      }
+      Busy((old) =>
+        !old
+          ? ""
+          : "files" in x
+            ? "Checked files " + x.files + " / " + x.total
+            : "line" in x
+              ? "Aligning line " + x.line + " / " + x.total
+              : "Transcribed " +
+                x.seconds.toFixed(1) +
+                " / " +
+                x.duration.toFixed(1) +
+                " s",
+      );
+    });
     return () => {
       void progress.then((f) => f());
     };
@@ -661,7 +692,12 @@ function Studio() {
       )
         return;
       Busy("Separating vocals…");
-      await worker("separate", { ...params, vocals: false });
+      setSeparation({ separation: "starting" });
+      try {
+        await worker("separate", { ...params, vocals: false });
+      } finally {
+        setSeparation(undefined);
+      }
       edit({
         assets: p.assets.map((a) => (a === song ? { ...a, stems: true } : a)),
       });
@@ -1747,7 +1783,48 @@ function Studio() {
                 max={Number(busy.match(/(\d+) frames/)?.[1] || 1)}
               />
             )}
-            {busy}
+            {separation ? (
+              <div className="separationStatus" role="status">
+                <strong>
+                  {separation.separation === "vocals" ||
+                  separation.separation === "instrumental"
+                    ? separationLabels[separation.separation]
+                    : "Separating vocals"}
+                </strong>
+                <small>
+                  HTDemucs · 955717e8 ·{" "}
+                  {p.device === "cuda" ? "NVIDIA GPU (CUDA)" : "CPU"}
+                </small>
+                {"completed" in separation ? (
+                  <>
+                    <progress
+                      aria-label="Audio chunks processed"
+                      value={separation.completed}
+                      max={separation.total}
+                    />
+                    <div className="flex justify-between gap-3">
+                      <span>
+                        {separation.completed} of {separation.total} audio
+                        chunks processed
+                      </span>
+                      <strong>
+                        {Math.floor(
+                          (100 * separation.completed) / separation.total,
+                        )}
+                        %
+                      </strong>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <progress aria-label="Vocal separation" />
+                    <span>{separationNote(separation)}</span>
+                  </>
+                )}
+              </div>
+            ) : (
+              busy
+            )}
             {!busy.startsWith("Installing") &&
               !busy.startsWith("Testing") &&
               !busy.startsWith("Preparing") &&
